@@ -1,5 +1,11 @@
 # micro-batch-store
 
+## 0.2.1
+
+### Patch Changes
+
+- 404427e: A throwing subscriber no longer stops later subscribers from being notified. Every listener runs for each batch, and each error is rethrown in its own microtask, so none is lost and all surface as uncaught errors.
+
 ## 0.2.0
 
 ### Minor Changes
