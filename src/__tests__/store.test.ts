@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 import { createStore } from '../create-store';
 import type { EffectContext, Reducer } from '../types';
@@ -327,6 +327,71 @@ describe('micro-batch-store core', () => {
 
       expect(() => store.dispatch({ type: 'INCREMENT' })).toThrow('effect failed');
       expect(store.getState().count).toBe(1);
+    });
+  });
+
+  describe('listener errors', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const captureMicrotasks = (): (() => void)[] => {
+      const tasks: (() => void)[] = [];
+      vi.stubGlobal('queueMicrotask', (task: () => void) => tasks.push(task));
+      return tasks;
+    };
+
+    it('should call every listener even when an earlier one throws', () => {
+      const tasks = captureMicrotasks();
+      const store = createStore(reducer, { count: 0 });
+      const after = vi.fn();
+      store.subscribe(() => {
+        throw new Error('listener failed');
+      });
+      store.subscribe(after);
+
+      store.dispatch({ type: 'INCREMENT' });
+      tasks[0]?.();
+
+      expect(after).toHaveBeenCalledWith({ count: 1 }, { count: 0 });
+    });
+
+    it('should report every listener error in its own microtask', () => {
+      const tasks = captureMicrotasks();
+      const store = createStore(reducer, { count: 0 });
+      store.subscribe(() => {
+        throw new Error('first');
+      });
+      store.subscribe(() => {
+        throw new Error('second');
+      });
+
+      store.dispatch({ type: 'INCREMENT' });
+      expect(() => tasks[0]?.()).not.toThrow();
+
+      expect(tasks).toHaveLength(3);
+      expect(() => tasks[1]?.()).toThrow('first');
+      expect(() => tasks[2]?.()).toThrow('second');
+    });
+
+    it('should keep batching and notifying after a listener threw', () => {
+      const tasks = captureMicrotasks();
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      let shouldThrow = true;
+      store.subscribe(() => {
+        if (shouldThrow) throw new Error('listener failed');
+      });
+      store.subscribe(listener);
+
+      store.dispatch({ type: 'INCREMENT' });
+      tasks[0]?.();
+      shouldThrow = false;
+      store.dispatch({ type: 'INCREMENT' });
+      tasks[2]?.();
+
+      expect(listener).toHaveBeenCalledTimes(2);
+      expect(listener).toHaveBeenLastCalledWith({ count: 2 }, { count: 1 });
     });
   });
 
