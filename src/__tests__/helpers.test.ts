@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { createStore } from '../create-store';
-import { type ActionOf, createAction, prop } from '../helpers';
+import { type ActionOf, createAction, createPropSelector } from '../helpers';
 import type { Reducer } from '../types';
 
 describe('createAction', () => {
@@ -66,18 +66,18 @@ describe('createAction', () => {
   });
 });
 
-describe('prop', () => {
+describe('createPropSelector', () => {
   type State = { count: number; label: string };
 
   it('selects one property', () => {
-    const selectCount = prop<State>()('count');
+    const selectCount = createPropSelector<State>()('count');
 
     expect(selectCount({ count: 3, label: 'x' })).toBe(3);
   });
 
   it('returns the same reference for object values', () => {
     const items = [1, 2, 3];
-    const selectItems = prop<{ items: number[] }>()('items');
+    const selectItems = createPropSelector<{ items: number[] }>()('items');
 
     expect(selectItems({ items })).toBe(items);
   });
@@ -125,13 +125,13 @@ describe('helpers types', () => {
     expect(narrow).toBeTypeOf('function');
   });
 
-  it('types prop selectors by state and key', () => {
+  it('types property selectors by state and key', () => {
     type State = { count: number; label: string };
-    const selectLabel = prop<State>()('label');
+    const selectLabel = createPropSelector<State>()('label');
 
     expectTypeOf(selectLabel).toEqualTypeOf<(state: State) => string>();
 
     // @ts-expect-error unknown key
-    prop<State>()('missing');
+    createPropSelector<State>()('missing');
   });
 });

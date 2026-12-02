@@ -23,7 +23,7 @@ export function createAction(type: string, prepare?: (...args: never[]) => objec
   return Object.assign(create, { type, match: (action: { type: string }) => action.type === type });
 }
 
-export const prop =
+export const createPropSelector =
   <TState>() =>
   <TKey extends keyof TState>(key: TKey): Selector<TState, TState[TKey]> =>
   (state) =>

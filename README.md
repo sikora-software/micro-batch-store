@@ -153,12 +153,13 @@ store.addEffect((action, _state, _previousState, { dispatch }) => {
 
 ### Property selectors
 
-`prop<State>()(key)` creates a selector for one property, so you do not repeat `(state) => state.x`.
+`createPropSelector<State>()` returns a function that creates a selector for one property by key, so you do not repeat `(state) => state.x`. Bind it once to your state type and reuse it.
 
 ```ts
-import { prop } from 'micro-batch-store/helpers';
+import { createPropSelector } from 'micro-batch-store/helpers';
 
-const selectColor = prop<State>()('color');
+const select = createPropSelector<State>();
+const selectColor = select('color');
 ```
 
 ## Testing utilities (optional)
@@ -186,7 +187,7 @@ expect(listener).toHaveBeenCalledOnce();
 - `addMiddleware(middleware)` registers synchronous per-action middleware and returns a removal function.
 - `addEffect(effect)` registers a per-action effect and returns a removal function.
 - `createSelector(inputs, result)` creates a memoized derived-state selector.
-- `createAction`, `ActionOf` and `prop` come from `micro-batch-store/helpers`; `flush` comes from `micro-batch-store/test`.
+- `createAction`, `ActionOf` and `createPropSelector` come from `micro-batch-store/helpers`; `flush` comes from `micro-batch-store/test`.
 
 ---
 
