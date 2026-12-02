@@ -141,4 +141,242 @@ describe('micro-batch-store core', () => {
     await Promise.resolve();
     expect(listener).not.toHaveBeenCalled();
   });
+
+  describe('notification batching', () => {
+    it('should start each batch from the state the previous batch ended with', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      store.subscribe(listener);
+
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+      store.dispatch({ type: 'INCREMENT' });
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+
+      expect(listener).toHaveBeenCalledTimes(2);
+      expect(listener).toHaveBeenNthCalledWith(1, { count: 1 }, { count: 0 });
+      expect(listener).toHaveBeenNthCalledWith(2, { count: 3 }, { count: 1 });
+    });
+
+    it('should skip subscribers when the batch ends on the same state object it started with', async () => {
+      const a = { on: false };
+      const b = { on: true };
+      const toggle: Reducer<typeof a, 'TOGGLE'> = (state) => (state === a ? b : a);
+      const store = createStore(toggle, a);
+      const listener = vi.fn();
+      store.subscribe(listener);
+
+      store.dispatch('TOGGLE');
+      store.dispatch('TOGGLE');
+      await Promise.resolve();
+
+      expect(store.getState()).toBe(a);
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('should call every subscriber once with the same arguments', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const first = vi.fn();
+      const second = vi.fn();
+      store.subscribe(first);
+      store.subscribe(second);
+
+      store.dispatch({ type: 'INCREMENT' });
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+
+      expect(first).toHaveBeenCalledOnce();
+      expect(second).toHaveBeenCalledOnce();
+      expect(first.mock.calls[0]).toEqual([{ count: 2 }, { count: 0 }]);
+      expect(second.mock.calls[0]).toEqual(first.mock.calls[0]);
+    });
+
+    it('should not call a subscriber that unsubscribed before the microtask ran', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      const unsubscribe = store.subscribe(listener);
+
+      store.dispatch({ type: 'INCREMENT' });
+      unsubscribe();
+      await Promise.resolve();
+
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('should deliver the pending batch to a subscriber added before the microtask', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const late = vi.fn();
+
+      store.dispatch({ type: 'INCREMENT' });
+      store.subscribe(late);
+      await Promise.resolve();
+
+      expect(late).toHaveBeenCalledOnce();
+      expect(late).toHaveBeenCalledWith({ count: 1 }, { count: 0 });
+    });
+
+    it('should batch actions dispatched by effects into one notification', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      store.addEffect((action, state, _previous, { dispatch }) => {
+        if (action.type === 'INCREMENT' && state.count < 2) dispatch({ type: 'INCREMENT' });
+      });
+      store.subscribe(listener);
+
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+
+      expect(store.getState().count).toBe(2);
+      expect(listener).toHaveBeenCalledOnce();
+      expect(listener).toHaveBeenCalledWith({ count: 2 }, { count: 0 });
+    });
+  });
+
+  describe('middleware and effects', () => {
+    it('should run middleware before effects, both seeing the reduced state', () => {
+      const store = createStore(reducer, { count: 0 });
+      const order: string[] = [];
+      store.addEffect((_action, state) => order.push(`effect:${state.count}`));
+      store.addMiddleware((_action, state) => order.push(`middleware:${state.count}`));
+
+      store.dispatch({ type: 'INCREMENT' });
+
+      expect(order).toEqual(['middleware:1', 'effect:1']);
+    });
+
+    it('should stop running an effect once it is removed', () => {
+      const store = createStore(reducer, { count: 0 });
+      const effect = vi.fn();
+      const remove = store.addEffect(effect);
+
+      store.dispatch({ type: 'INCREMENT' });
+      remove();
+      store.dispatch({ type: 'INCREMENT' });
+
+      expect(effect).toHaveBeenCalledOnce();
+    });
+
+    it('should expose the current state through the effect context', () => {
+      const store = createStore(reducer, { count: 0 });
+      const seen: number[] = [];
+      store.addEffect((_action, _state, _previous, { getState }) => seen.push(getState().count));
+
+      store.dispatch({ type: 'INCREMENT' });
+      store.dispatch({ type: 'INCREMENT' });
+
+      expect(seen).toEqual([1, 2]);
+    });
+
+    it('should reduce effect-dispatched actions in order after the triggering action', () => {
+      const store = createStore(reducer, { count: 0 });
+      const seen: number[] = [];
+      store.addEffect((action, _state, _previous, { dispatch }) => {
+        if (action.type === 'INCREMENT') {
+          dispatch({ type: 'SET', value: 10 });
+          dispatch({ type: 'SET', value: 20 });
+        }
+      });
+      store.addMiddleware((_action, state) => seen.push(state.count));
+
+      store.dispatch({ type: 'INCREMENT' });
+
+      expect(seen).toEqual([1, 10, 20]);
+      expect(store.getState().count).toBe(20);
+    });
+  });
+
+  describe('errors', () => {
+    it('should rethrow a reducer error, leave the state unchanged and keep the store usable', () => {
+      const failing: Reducer<State, Action> = (state, action) => {
+        if (action.type === 'SET') throw new Error('boom');
+        return reducer(state, action);
+      };
+      const store = createStore(failing, { count: 0 });
+
+      expect(() => store.dispatch({ type: 'SET', value: 1 })).toThrow('boom');
+      expect(store.getState()).toEqual({ count: 0 });
+
+      store.dispatch({ type: 'INCREMENT' });
+      expect(store.getState().count).toBe(1);
+    });
+
+    it('should keep and announce the reduced state when middleware throws', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      store.addMiddleware(() => {
+        throw new Error('middleware failed');
+      });
+      store.subscribe(listener);
+
+      expect(() => store.dispatch({ type: 'SET', value: 5 })).toThrow('middleware failed');
+      await Promise.resolve();
+
+      expect(store.getState().count).toBe(5);
+      expect(listener).toHaveBeenCalledWith({ count: 5 }, { count: 0 });
+    });
+
+    it('should drop queued actions when an effect throws', () => {
+      const store = createStore(reducer, { count: 0 });
+      store.addEffect((action, _state, _previous, { dispatch }) => {
+        if (action.type === 'INCREMENT') {
+          dispatch({ type: 'SET', value: 100 });
+          throw new Error('effect failed');
+        }
+      });
+
+      expect(() => store.dispatch({ type: 'INCREMENT' })).toThrow('effect failed');
+      expect(store.getState().count).toBe(1);
+    });
+  });
+
+  describe('select', () => {
+    it('should not call the listener when the selected value is unchanged', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      store.select((state) => state.count > 100, listener);
+
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('should pass the previous selected value from the previous batch', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      store.select((state) => state.count, listener);
+
+      store.dispatch({ type: 'SET', value: 5 });
+      await Promise.resolve();
+      store.dispatch({ type: 'SET', value: 7 });
+      await Promise.resolve();
+
+      expect(listener).toHaveBeenNthCalledWith(1, 5, 0);
+      expect(listener).toHaveBeenNthCalledWith(2, 7, 5);
+    });
+
+    it('should stop notifying after unsubscribing', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      const unsubscribe = store.select((state) => state.count, listener);
+
+      unsubscribe();
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('should compare selected values with Object.is', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      store.select((state) => ({ count: state.count }), listener);
+
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+
+      expect(listener).toHaveBeenCalledOnce();
+    });
+  });
 });

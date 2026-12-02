@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createSelector } from '../create-selector';
+import { createStore } from '../create-store';
+import type { Reducer } from '../types';
 
 describe('createSelector', () => {
   it('recomputes when an input changes and reuses the result otherwise', () => {
@@ -32,5 +34,70 @@ describe('createSelector', () => {
     );
 
     expect(selectFiltered({ values: [1, 2, 3], minimum: 2 })).toEqual([2, 3]);
+  });
+
+  it('recomputes when any single input changes', () => {
+    type State = { a: number; b: number };
+    const resultFunction = vi.fn((a: number, b: number) => a + b);
+    const select = createSelector([(s: State) => s.a, (s: State) => s.b], resultFunction);
+
+    expect(select({ a: 1, b: 2 })).toBe(3);
+    expect(select({ a: 2, b: 2 })).toBe(4);
+    expect(select({ a: 2, b: 5 })).toBe(7);
+    expect(resultFunction).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps a one-entry cache: returning to an earlier input recomputes', () => {
+    const resultFunction = vi.fn((a: number) => a * 2);
+    const select = createSelector([(s: { a: number }) => s.a], resultFunction);
+
+    select({ a: 1 });
+    select({ a: 2 });
+    select({ a: 1 });
+
+    expect(resultFunction).toHaveBeenCalledTimes(3);
+  });
+
+  it('caches an undefined result', () => {
+    const resultFunction = vi.fn((): undefined => undefined);
+    const select = createSelector([(s: { a: number }) => s.a], resultFunction);
+
+    select({ a: 1 });
+    select({ a: 1 });
+
+    expect(resultFunction).toHaveBeenCalledOnce();
+  });
+
+  it('does not cache a result when the result function throws', () => {
+    let shouldThrow = true;
+    const resultFunction = vi.fn((a: number) => {
+      if (shouldThrow) throw new Error('boom');
+      return a;
+    });
+    const select = createSelector([(s: { a: number }) => s.a], resultFunction);
+
+    expect(() => select({ a: 1 })).toThrow('boom');
+    shouldThrow = false;
+
+    expect(select({ a: 1 })).toBe(1);
+    expect(resultFunction).toHaveBeenCalledTimes(2);
+  });
+
+  it('works with store.select and notifies only when the derived value changes', async () => {
+    const reducer: Reducer<{ n: number; other: number }, 'N' | 'OTHER'> = (state, action) =>
+      action === 'N' ? { ...state, n: state.n + 1 } : { ...state, other: state.other + 1 };
+    const store = createStore(reducer, { n: 0, other: 0 });
+    const listener = vi.fn();
+    const selectDoubled = createSelector([(s: { n: number }) => s.n], (n) => ({ doubled: n * 2 }));
+    store.select(selectDoubled, listener);
+
+    store.dispatch('OTHER');
+    await Promise.resolve();
+    expect(listener).not.toHaveBeenCalled();
+
+    store.dispatch('N');
+    await Promise.resolve();
+    expect(listener).toHaveBeenCalledOnce();
+    expect(listener.mock.calls[0]?.[0]).toEqual({ doubled: 2 });
   });
 });
