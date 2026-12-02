@@ -30,8 +30,8 @@
     "url": "git+https://github.com/sikora-software/micro-batch-store.git"
   },
   "scripts": {
-    "build": "tsup src/index.ts --format cjs,esm --clean --define.PACKAGE_VERSION \"\\\"$npm_package_version\\\"\" && tsc -p tsconfig.build.json --emitDeclarationOnly",
-    "dev": "tsup src/index.ts --format cjs,esm --watch --define.PACKAGE_VERSION \"\\\"$npm_package_version\\\"\"",
+    "build": "tsup src/index.ts src/helpers.ts --format cjs,esm --clean --define.PACKAGE_VERSION \"\\\"$npm_package_version\\\"\" && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "dev": "tsup src/index.ts src/helpers.ts --format cjs,esm --watch --define.PACKAGE_VERSION \"\\\"$npm_package_version\\\"\"",
     "lint": "eslint src",
     "lint:fix": "eslint src --fix",
     "format": "prettier --write \"src/**/*.ts\"",
@@ -59,11 +59,23 @@
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "helpers": [
+        "./dist/helpers.d.ts"
+      ]
+    }
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.js"
+    },
+    "./helpers": {
+      "types": "./dist/helpers.d.ts",
+      "import": "./dist/helpers.mjs",
+      "require": "./dist/helpers.js"
     }
   },
   "files": [

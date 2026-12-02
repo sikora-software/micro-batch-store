@@ -121,6 +121,46 @@ function createRandomColor(): string {
 
 The follow-up action is processed after the current action's middleware and effects finish. Subscribers then receive the resulting state once in their scheduled microtask. Use memoized selectors for derived state instead of dispatching duplicate derived data into the store.
 
+## Helpers (optional)
+
+`micro-batch-store/helpers` is a separate entry point. Importing only `micro-batch-store` never includes it, so you pay for it only when you use it (about 200 B gzipped).
+
+### Action creators
+
+`createAction(type)` creates an action with no fields. Add a `prepare` callback to build the other fields from the creator's arguments; its result is merged into a flat action.
+
+```ts
+import { createAction, type ActionOf } from 'micro-batch-store/helpers';
+
+export const actions = {
+  reset: createAction('RESET'),
+  setColor: createAction('SET_COLOR', (color: string, origin?: 'history') => ({ color, origin })),
+};
+
+export type Action = ActionOf<typeof actions>;
+
+actions.setColor('#3366ff'); // { type: 'SET_COLOR', color: '#3366ff', origin: undefined }
+actions.setColor.type; // 'SET_COLOR'
+```
+
+Each creator has a `match()` type guard that narrows an action, for example inside a reducer or an effect:
+
+```ts
+store.addEffect((action, _state, _previousState, { dispatch }) => {
+  if (actions.setColor.match(action)) dispatch(actions.reset());
+});
+```
+
+### Property selectors
+
+`prop<State>()(key)` creates a selector for one property, so you do not repeat `(state) => state.x`.
+
+```ts
+import { prop } from 'micro-batch-store/helpers';
+
+const selectColor = prop<State>()('color');
+```
+
 ## API
 
 - `createStore(reducer, initialState)` creates a store.
@@ -131,6 +171,7 @@ The follow-up action is processed after the current action's middleware and effe
 - `addMiddleware(middleware)` registers synchronous per-action middleware and returns a removal function.
 - `addEffect(effect)` registers a per-action effect and returns a removal function.
 - `createSelector(inputs, result)` creates a memoized derived-state selector.
+- `createAction`, `ActionOf` and `prop` come from `micro-batch-store/helpers`.
 
 ---
 
