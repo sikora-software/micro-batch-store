@@ -1,5 +1,11 @@
 # micro-batch-store
 
+## 0.3.1
+
+### Patch Changes
+
+- cabc8d0: `createSelector()` now types its state as the intersection of all input selectors' state types, so a state missing something one of the input selectors needs is a type error. Before, only the first input selector's state was checked.
+
 ## 0.3.0
 
 ### Minor Changes
