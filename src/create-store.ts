@@ -4,7 +4,7 @@ export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Stor
   let currentState = initialState;
 
   const listeners = new Set<Listener<S>>();
-  const middlewares: Middleware<S, A>[] = [];
+  const middlewares = new Set<Middleware<S, A>>();
   const effects = new Set<Effect<S, A>>();
 
   let batchPrevState = initialState;
@@ -83,8 +83,9 @@ export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Stor
       if (!Object.is(value, previousValue)) listener(value, previousValue);
     });
 
-  const addMiddleware = (middleware: Middleware<S, A>): void => {
-    middlewares.push(middleware);
+  const addMiddleware = (middleware: Middleware<S, A>): (() => void) => {
+    middlewares.add(middleware);
+    return () => middlewares.delete(middleware);
   };
 
   const addEffect = (effect: Effect<S, A>): (() => void) => {
