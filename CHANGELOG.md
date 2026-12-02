@@ -1,5 +1,11 @@
 # micro-batch-store
 
+## 0.3.0
+
+### Minor Changes
+
+- 719f5b8: `addMiddleware()` now returns a removal function, like `addEffect()`. Existing code that ignores the return value keeps working. Registering the same middleware function twice now runs it once.
+
 ## 0.2.1
 
 ### Patch Changes
