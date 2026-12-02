@@ -245,6 +245,30 @@ describe('micro-batch-store core', () => {
       expect(order).toEqual(['middleware:1', 'effect:1']);
     });
 
+    it('should stop running middleware once it is removed', () => {
+      const store = createStore(reducer, { count: 0 });
+      const middleware = vi.fn();
+      const remove = store.addMiddleware(middleware);
+
+      store.dispatch({ type: 'INCREMENT' });
+      remove();
+      store.dispatch({ type: 'INCREMENT' });
+
+      expect(middleware).toHaveBeenCalledOnce();
+    });
+
+    it('should let middleware remove itself while running without skipping the others', () => {
+      const store = createStore(reducer, { count: 0 });
+      const other = vi.fn();
+      const remove = store.addMiddleware(() => remove());
+      store.addMiddleware(other);
+
+      store.dispatch({ type: 'INCREMENT' });
+      store.dispatch({ type: 'INCREMENT' });
+
+      expect(other).toHaveBeenCalledTimes(2);
+    });
+
     it('should stop running an effect once it is removed', () => {
       const store = createStore(reducer, { count: 0 });
       const effect = vi.fn();

@@ -14,6 +14,6 @@ export type Store<S, A> = {
   dispatch: (action: A) => void;
   subscribe: (listener: Listener<S>) => () => void;
   select: <T>(selector: Selector<S, T>, listener: SelectionListener<T>) => () => void;
-  addMiddleware: (middleware: Middleware<S, A>) => void;
+  addMiddleware: (middleware: Middleware<S, A>) => () => void;
   addEffect: (effect: Effect<S, A>) => () => void;
 };

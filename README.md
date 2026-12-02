@@ -92,9 +92,11 @@ Each selector instance keeps a one-entry cache. Keep input selectors focused on 
 Middleware runs synchronously after the reducer and before effects, once per dispatched action. Use it for cross-cutting action handling that does not need to dispatch a follow-up action.
 
 ```ts
-store.addMiddleware((action, state, previousState) => {
+const removeMiddleware = store.addMiddleware((action, state, previousState) => {
   console.log(action.type, previousState, '->', state);
 });
+
+removeMiddleware();
 ```
 
 ## Effects
@@ -126,7 +128,7 @@ The follow-up action is processed after the current action's middleware and effe
 - `dispatch(action)` runs the reducer and action handlers synchronously, then schedules subscriber notification.
 - `subscribe(listener)` listens for committed state batches.
 - `select(selector, listener)` listens for changes to a selected value.
-- `addMiddleware(middleware)` registers synchronous per-action middleware.
+- `addMiddleware(middleware)` registers synchronous per-action middleware and returns a removal function.
 - `addEffect(effect)` registers a per-action effect and returns a removal function.
 - `createSelector(inputs, result)` creates a memoized derived-state selector.
 
