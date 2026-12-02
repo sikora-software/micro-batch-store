@@ -24,3 +24,6 @@ jobs:
 
       - name: Build
         run: pnpm run build
+
+      - name: Bundle Size
+        run: pnpm run size
