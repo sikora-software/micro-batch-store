@@ -22,7 +22,17 @@ export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Stor
     batchPrevState = state;
     hasPendingBatch = false;
 
-    if (previousState !== state) listeners.forEach((listener) => listener(state, previousState));
+    if (previousState === state) return;
+
+    listeners.forEach((listener) => {
+      try {
+        listener(state, previousState);
+      } catch (error) {
+        queueMicrotask(() => {
+          throw error;
+        });
+      }
+    });
   };
 
   const scheduleNotify = (): void => {
