@@ -161,6 +161,21 @@ import { prop } from 'micro-batch-store/helpers';
 const selectColor = prop<State>()('color');
 ```
 
+## Testing utilities (optional)
+
+`micro-batch-store/test` is another separate entry point, meant for tests only.
+
+`flush()` returns a promise that resolves after the store has notified its subscribers for everything dispatched so far.
+
+```ts
+import { flush } from 'micro-batch-store/test';
+
+store.dispatch(actions.setColor('#3366ff'));
+await flush();
+
+expect(listener).toHaveBeenCalledOnce();
+```
+
 ## API
 
 - `createStore(reducer, initialState)` creates a store.
@@ -171,7 +186,7 @@ const selectColor = prop<State>()('color');
 - `addMiddleware(middleware)` registers synchronous per-action middleware and returns a removal function.
 - `addEffect(effect)` registers a per-action effect and returns a removal function.
 - `createSelector(inputs, result)` creates a memoized derived-state selector.
-- `createAction`, `ActionOf` and `prop` come from `micro-batch-store/helpers`.
+- `createAction`, `ActionOf` and `prop` come from `micro-batch-store/helpers`; `flush` comes from `micro-batch-store/test`.
 
 ---
 

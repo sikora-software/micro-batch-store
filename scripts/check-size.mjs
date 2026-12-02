@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 const BUDGETS = [
   { file: 'dist/index.mjs', limitBytes: 1200 },
   { file: 'dist/helpers.mjs', limitBytes: 400 },
+  { file: 'dist/test.mjs', limitBytes: 150 },
 ];
 
 const useColor = !process.env.NO_COLOR && (process.stdout.isTTY || Boolean(process.env.FORCE_COLOR));
