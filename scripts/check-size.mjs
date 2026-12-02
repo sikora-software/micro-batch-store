@@ -1,18 +1,25 @@
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-const LIMIT_BYTES = 1200;
-const FILE = 'dist/index.mjs';
+const BUDGETS = [
+  { file: 'dist/index.mjs', limitBytes: 1200 },
+  { file: 'dist/helpers.mjs', limitBytes: 400 },
+];
 
 const useColor = !process.env.NO_COLOR && (process.stdout.isTTY || Boolean(process.env.FORCE_COLOR));
 const paint = (code, text) => (useColor ? `\x1b[${code}m${text}\x1b[0m` : text);
 const green = (text) => paint(32, text);
 const red = (text) => paint(31, text);
 
-const size = gzipSync(readFileSync(FILE), { level: 9 }).length;
-const isOk = size <= LIMIT_BYTES;
-const summary = `${FILE}: ${size} B gzipped (limit ${LIMIT_BYTES} B)`;
+let failed = false;
 
-console.log(isOk ? green(`✔ ${summary}`) : red(`✖ ${summary} - OVER LIMIT`));
+for (const { file, limitBytes } of BUDGETS) {
+  const size = gzipSync(readFileSync(file), { level: 9 }).length;
+  const isOk = size <= limitBytes;
+  const summary = `${file}: ${size} B gzipped (limit ${limitBytes} B)`;
 
-if (!isOk) process.exit(1);
+  console.log(isOk ? green(`✔ ${summary}`) : red(`✖ ${summary} - OVER LIMIT`));
+  if (!isOk) failed = true;
+}
+
+if (failed) process.exit(1);
