@@ -1,0 +1,12 @@
+{
+  "name": "micro-batch-store-demo",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Static demo: micro-batch-store vs a naive store on a grid of fast changing colors.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "micro-batch-store": "^0.6.0"
+  }
+}
