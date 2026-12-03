@@ -1,0 +1,1156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>micro-batch-store · demo</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #202122;
+        --card: #292a2c;
+        --inset: #242526;
+        --line: #3a3b3d;
+        --text: #eceded;
+        --muted: #9c9fa4;
+        --accent: #00b7ff;
+        --accent-soft: rgb(0 183 255 / 0.12);
+        --good: #34d399;
+        --warn: #fbbf24;
+        --bad: #f87171;
+        --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 16px 32px -20px rgb(0 0 0 / 0.7);
+        --code-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+        --spring: cubic-bezier(0.2, 0, 0, 1);
+        --shift: 12px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        :root {
+          --shift: 0px;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          400 1rem/1.55 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 48px 20px 72px;
+      }
+      .eyebrow {
+        margin: 0 0 10px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 2.5rem;
+        line-height: 1.1;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+        text-wrap: balance;
+      }
+      h2 {
+        margin: 0 0 6px;
+        font-size: 1.125rem;
+        line-height: 1.3;
+        font-weight: 620;
+        letter-spacing: -0.01em;
+        text-wrap: balance;
+      }
+      p {
+        margin: 0;
+      }
+      code {
+        font-family: var(--code-font);
+        font-size: 0.92em;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .lead {
+        color: var(--muted);
+        max-width: 66ch;
+        text-wrap: pretty;
+      }
+      .badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 18px 0 26px;
+      }
+      .badge {
+        padding: 4px 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--card);
+        font-size: 0.8125rem;
+        line-height: 1.4;
+        color: var(--muted);
+      }
+      .badge b {
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .reveal {
+        animation: rise 300ms var(--ease-out) both;
+        animation-delay: calc(var(--i, 0) * 100ms);
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(var(--shift));
+          filter: blur(4px);
+        }
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .reveal,
+        tbody tr {
+          animation-name: fade;
+        }
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        box-shadow: var(--shadow);
+        border-radius: 16px;
+        padding: 20px;
+        margin-bottom: 18px;
+      }
+      .auto {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 52px;
+        margin-bottom: 16px;
+        padding: 8px 8px 8px 14px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--inset);
+        font-size: 0.875rem;
+      }
+      .auto[data-active='true'] {
+        border-color: color-mix(in oklab, var(--accent) 35%, var(--line));
+        background: var(--accent-soft);
+      }
+      .auto .dot {
+        flex: none;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--muted);
+      }
+      .auto[data-active='true'] .dot {
+        background: var(--accent);
+        animation: pulse 1.4s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.25;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .auto[data-active='true'] .dot {
+          animation: none;
+        }
+      }
+      .auto span:not(.dot) {
+        flex: 1;
+        min-width: 0;
+        text-wrap: pretty;
+      }
+      button,
+      select {
+        font: inherit;
+        font-size: 0.875rem;
+        padding: 8px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--inset);
+        color: var(--text);
+        cursor: pointer;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform 150ms var(--ease-out),
+          border-color 150ms ease;
+      }
+      button:active {
+        transform: scale(0.96);
+      }
+      @media (hover: hover) and (pointer: fine) {
+        button:hover,
+        select:hover {
+          border-color: var(--muted);
+        }
+      }
+      .auto button {
+        flex: none;
+        padding: 6px 12px;
+      }
+      .auto button[hidden] {
+        display: none;
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px 24px;
+        align-items: center;
+      }
+      .controls label {
+        display: inline-flex;
+        gap: 10px;
+        align-items: center;
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+      .val {
+        display: inline-block;
+        min-width: 4ch;
+        text-align: right;
+        color: var(--text);
+        font-size: 0.875rem;
+      }
+      input[type='range'] {
+        width: 170px;
+        accent-color: var(--accent);
+      }
+      .select {
+        position: relative;
+        display: inline-flex;
+      }
+      .select select {
+        appearance: none;
+        -webkit-appearance: none;
+        padding-right: 34px;
+      }
+      .select::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        right: 14px;
+        width: 6px;
+        height: 6px;
+        border-right: 1.5px solid var(--muted);
+        border-bottom: 1.5px solid var(--muted);
+        transform: translateY(-70%) rotate(45deg);
+        pointer-events: none;
+      }
+
+      .seg {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 3px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--inset);
+        user-select: none;
+      }
+      .seg .thumb {
+        position: absolute;
+        inset: 3px auto 3px 3px;
+        width: calc(50% - 3px);
+        border: 1px solid color-mix(in oklab, var(--accent) 40%, transparent);
+        border-radius: 9px;
+        background: var(--accent-soft);
+        transition: transform 300ms var(--spring);
+      }
+      .seg[data-mode='batch'] .thumb {
+        transform: translateX(100%);
+      }
+      .seg span {
+        position: relative;
+        padding: 8px 18px;
+        text-align: center;
+        white-space: nowrap;
+        font-size: 0.875rem;
+        color: var(--muted);
+        transition: color 200ms ease;
+      }
+      .seg[data-mode='naive'] span:first-of-type,
+      .seg[data-mode='batch'] span:last-of-type {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .seg .thumb {
+          transition: none;
+        }
+      }
+
+      .stage {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 316px;
+        gap: 22px;
+        margin-top: 18px;
+      }
+      @media (max-width: 880px) {
+        .stage {
+          grid-template-columns: 1fr;
+        }
+      }
+      .grid {
+        display: grid;
+        gap: 1px;
+        aspect-ratio: 1;
+        width: 100%;
+        max-width: 640px;
+        align-self: start;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--line);
+        contain: strict;
+      }
+      .grid i {
+        display: block;
+        background: var(--line);
+      }
+
+      .meters {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .fps {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
+      .fps b {
+        min-width: 2.2ch;
+        font-size: 3.5rem;
+        line-height: 1;
+        font-weight: 600;
+        letter-spacing: -0.04em;
+        transition: color 200ms ease;
+      }
+      .fps span {
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+      .fps .state {
+        margin-left: auto;
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        line-height: 1.6;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        background: var(--inset);
+        transition:
+          color 200ms ease,
+          background-color 200ms ease;
+      }
+      .fps .state.good,
+      .fps .state.warn,
+      .fps .state.bad {
+        background: color-mix(in oklab, currentColor 14%, transparent);
+      }
+      .good {
+        color: var(--good);
+      }
+      .warn {
+        color: var(--warn);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      canvas {
+        width: 100%;
+        height: 64px;
+        display: block;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--inset);
+      }
+      .caption {
+        color: var(--muted);
+        font-size: 0.8125rem;
+        line-height: 1.4;
+        margin-top: 6px;
+        text-wrap: pretty;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 6px 12px;
+        margin: 0;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--inset);
+        font-size: 0.875rem;
+      }
+      dt {
+        color: var(--muted);
+      }
+      dd {
+        margin: 0;
+        text-align: right;
+      }
+      .sweep {
+        position: relative;
+        height: 16px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--inset);
+      }
+      .sweep i {
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--accent);
+        will-change: transform;
+      }
+      .type {
+        width: 100%;
+        padding: 9px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--inset);
+        color: var(--text);
+        font: inherit;
+        font-size: 1rem;
+      }
+      .type::placeholder {
+        color: var(--muted);
+      }
+      .type:focus-visible {
+        outline-offset: 0;
+        border-color: var(--accent);
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+        margin-top: 16px;
+      }
+      th,
+      td {
+        padding: 8px 10px;
+        text-align: right;
+        border-bottom: 1px solid var(--line);
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+        color: var(--muted);
+      }
+      th {
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+      td.win {
+        color: var(--good);
+        font-weight: 600;
+      }
+      tbody tr {
+        animation: rise 300ms var(--ease-out) both;
+        animation-delay: calc(var(--i, 0) * 40ms);
+      }
+      .verdict {
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: var(--accent-soft);
+        font-size: 0.9375rem;
+        text-wrap: pretty;
+      }
+      .verdict:empty {
+        display: none;
+      }
+
+      .twocol {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+        margin-top: 14px;
+      }
+      @media (max-width: 900px) {
+        .twocol {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .editor {
+        --code-fg: #d4d4d4;
+        --code-muted: #9d9d9d;
+        --tk-ctl: #c586c0;
+        --tk-kw: #569cd6;
+        --tk-str: #ce9178;
+        --tk-num: #b5cea8;
+        --tk-com: #6a9955;
+        --tk-fn: #dcdcaa;
+        --tk-var: #9cdcfe;
+        --tk-type: #4ec9b0;
+        min-width: 0;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--bg);
+      }
+      .editor-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 14px;
+        background: var(--inset);
+        border-bottom: 1px solid var(--line);
+        color: var(--code-fg);
+        font: 0.75rem/1.2 var(--code-font);
+      }
+      .editor-head small {
+        margin-left: auto;
+        color: var(--code-muted);
+        font-size: 0.6875rem;
+        text-align: right;
+      }
+      pre {
+        margin: 0;
+        padding: 14px 16px;
+        color: var(--code-fg);
+        font: 0.8125rem/1.65 var(--code-font);
+        overflow-x: auto;
+        tab-size: 2;
+        -webkit-overflow-scrolling: touch;
+      }
+      .tk-ctl {
+        color: var(--tk-ctl);
+      }
+      .tk-kw {
+        color: var(--tk-kw);
+      }
+      .tk-str {
+        color: var(--tk-str);
+      }
+      .tk-num {
+        color: var(--tk-num);
+      }
+      .tk-com {
+        color: var(--tk-com);
+        font-style: italic;
+      }
+      .tk-fn {
+        color: var(--tk-fn);
+      }
+      .tk-var,
+      .tk-prop {
+        color: var(--tk-var);
+      }
+      .tk-type {
+        color: var(--tk-type);
+      }
+      .note {
+        color: var(--muted);
+        font-size: 0.875rem;
+        margin-top: 14px;
+        max-width: 80ch;
+        text-wrap: pretty;
+      }
+      #banner {
+        display: none;
+        padding: 14px 16px;
+        border-radius: 10px;
+        background: color-mix(in oklab, var(--bad) 12%, transparent);
+        color: var(--bad);
+        margin-bottom: 18px;
+      }
+      @media (max-width: 560px) {
+        .wrap {
+          padding: 32px 16px 56px;
+        }
+        h1 {
+          font-size: 2rem;
+        }
+        .card {
+          padding: 16px;
+        }
+        .controls {
+          gap: 12px;
+        }
+        .controls > .seg,
+        .controls > label {
+          flex: 1 1 100%;
+        }
+        input[type='range'] {
+          flex: 1;
+          width: auto;
+          min-width: 0;
+        }
+        th,
+        td {
+          padding: 7px 6px;
+        }
+        pre {
+          font-size: 0.75rem;
+        }
+        .editor-head small {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <p class="eyebrow reveal">Example demo</p>
+      <h1 class="reveal" style="--i: 1">micro-batch-store</h1>
+      <p class="lead reveal" style="--i: 2">
+        Hundreds of color changes per frame, thousands of cells, each one subscribed to its own slice of state. The demo
+        alternates between a naive store and micro-batch-store. Same reducer, same cell code, same actions. Only the
+        store underneath changes.
+      </p>
+      <div class="badges reveal" style="--i: 3">
+        <span class="badge">version <b id="version">…</b></span>
+        <span class="badge"><b id="size">…</b> gzipped</span>
+        <span class="badge">0 dependencies</span>
+      </div>
+
+      <div id="banner" role="alert"></div>
+
+      <section class="card reveal" style="--i: 4">
+        <div class="auto" id="auto" data-active="false">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="auto-text" role="status" aria-live="polite"></span>
+          <button id="play-anyway" hidden>Play anyway</button>
+        </div>
+        <div class="controls">
+          <div class="seg" id="seg" data-mode="naive" aria-hidden="true">
+            <i class="thumb"></i>
+            <span>Naive store</span>
+            <span>micro-batch-store</span>
+          </div>
+          <label>
+            actions per frame
+            <input type="range" id="rate" min="10" max="2000" step="10" value="600" />
+            <span class="val" id="rate-val">600</span>
+          </label>
+          <label>
+            cells
+            <span class="select">
+              <select id="size-select">
+                <option value="30">900</option>
+                <option value="45">2,025</option>
+                <option value="60" selected>3,600</option>
+                <option value="80">6,400</option>
+              </select>
+            </span>
+          </label>
+        </div>
+
+        <div class="stage">
+          <div class="grid" id="grid" aria-label="Grid of fast changing colors"></div>
+
+          <div class="meters">
+            <div>
+              <div class="fps"><b id="fps">–</b><span>fps</span><span class="state" id="fps-state">idle</span></div>
+              <div class="caption">frames per second over the last second</div>
+            </div>
+            <div>
+              <canvas id="chart" aria-label="Frame time of the last 120 frames"></canvas>
+              <div class="caption">frame time, last 120 frames · line = 16.7 ms (60 fps)</div>
+            </div>
+            <div>
+              <div class="sweep" aria-hidden="true"><i id="dot"></i></div>
+              <div class="caption">driven by JavaScript: it jumps when the main thread is blocked</div>
+            </div>
+            <dl>
+              <dt>worst frame (1 s)</dt>
+              <dd id="m-worst">–</dd>
+              <dt>script per frame</dt>
+              <dd id="m-script">–</dd>
+              <dt>actions / s</dt>
+              <dd id="m-actions">–</dd>
+              <dt>selector calls / s</dt>
+              <dd id="m-selectors">–</dd>
+              <dt>DOM writes / s</dt>
+              <dd id="m-writes">–</dd>
+            </dl>
+            <div>
+              <input class="type" id="type" placeholder="Type here while it runs" aria-label="Typing test" />
+              <div class="caption">typing gets sluggish when the main thread is busy</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card reveal" style="--i: 5">
+        <h2>Results</h2>
+        <p class="lead">
+          Each store plays for about 4 seconds, then the table below updates and the loop starts over. Changing the rate
+          or the cell count restarts the measurement. Keep this tab in the foreground so the numbers are accurate.
+        </p>
+        <div class="table-wrap">
+          <table id="results" hidden>
+            <thead>
+              <tr>
+                <th></th>
+                <th>Naive store</th>
+                <th>micro-batch-store</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="verdict" id="verdict" aria-live="polite"></div>
+      </section>
+
+      <section class="card reveal" style="--i: 6">
+        <h2>What is being compared</h2>
+        <div class="twocol">
+          <div class="editor">
+            <div class="editor-head">naive-store.js<small>the code running above, unedited</small></div>
+            <pre><code id="naive-src"></code></pre>
+          </div>
+          <div class="editor">
+            <div class="editor-head">cell.js<small>the same code for both stores</small></div>
+            <pre><code id="cell-src"></code></pre>
+          </div>
+        </div>
+        <p class="note">
+          The naive store is a minimal store that runs every subscriber synchronously on every dispatch, which is how
+          many simple stores behave. With N cells watching their own slice and K actions per frame, that is K × N
+          selector calls. micro-batch-store reduces state synchronously for every action, then runs the subscribers once
+          per microtask: N selector calls per frame, and a cell repaints only if its value ended up different. The final
+          state is identical.
+        </p>
+      </section>
+    </div>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const fmt = (n) => Math.round(n).toLocaleString('en-US');
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0);
+      const percentile = (values, p) => {
+        const sorted = [...values].sort((a, b) => a - b);
+        return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0;
+      };
+
+      const KEYWORDS = new Set([
+        'const',
+        'let',
+        'var',
+        'function',
+        'new',
+        'class',
+        'this',
+        'true',
+        'false',
+        'null',
+        'undefined',
+      ]);
+      const CONTROL = new Set([
+        'if',
+        'else',
+        'return',
+        'for',
+        'of',
+        'in',
+        'while',
+        'switch',
+        'case',
+        'break',
+        'throw',
+        'try',
+        'catch',
+        'await',
+        'async',
+        'export',
+        'import',
+        'from',
+      ]);
+      const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const TOKEN =
+        /(\/\/[^\n]*)|('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)|(\b\d[\d_.]*\b)|([A-Za-z_$][\w$]*)/g;
+      function highlight(code) {
+        let html = '';
+        let last = 0;
+        for (const match of code.matchAll(TOKEN)) {
+          const [text, comment, string, number, word] = match;
+          let kind = 'var';
+          if (comment) kind = 'com';
+          else if (string) kind = 'str';
+          else if (number) kind = 'num';
+          else if (CONTROL.has(word)) kind = 'ctl';
+          else if (KEYWORDS.has(word)) kind = 'kw';
+          else if (/^\s*\(/.test(code.slice(match.index + text.length))) kind = 'fn';
+          else if (/^[A-Z]/.test(word)) kind = 'type';
+          html += escapeHtml(code.slice(last, match.index)) + `<span class="tk-${kind}">${escapeHtml(text)}</span>`;
+          last = match.index + text.length;
+        }
+        return html + escapeHtml(code.slice(last));
+      }
+
+      const candidates = ['../../dist/index.mjs', './dist/index.mjs'];
+      let lib;
+      let libUrl;
+      for (const candidate of candidates) {
+        try {
+          lib = await import(candidate);
+          libUrl = new URL(candidate, import.meta.url);
+          break;
+        } catch {
+          continue;
+        }
+      }
+      if (!lib) {
+        $('banner').innerHTML =
+          `Could not load <code>dist/index.mjs</code>. Run <code>pnpm build</code>, then serve the repository root ` +
+          `(<code>node examples/demo/serve.mjs</code>) and open <code>/examples/demo/</code>. ES modules do not ` +
+          `load from <code>file://</code>.`;
+        $('banner').style.display = 'block';
+        throw new Error('micro-batch-store dist not found');
+      }
+      const { createStore, version } = lib;
+      $('version').textContent = version;
+      fetch(libUrl)
+        .then((res) => res.blob())
+        .then((blob) => new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
+        .then((buf) => ($('size').textContent = `${fmt(buf.byteLength)} B`))
+        .catch(() => ($('size').textContent = '~1 KB'));
+
+      function createNaiveStore(reducer, initialState) {
+        let state = initialState;
+        const listeners = new Set();
+        return {
+          getState: () => state,
+          dispatch(action) {
+            const previous = state;
+            state = reducer(state, action);
+            if (state !== previous) listeners.forEach((listener) => listener(state, previous));
+          },
+          select(selector, listener) {
+            const onChange = (next, previous) => {
+              const value = selector(next);
+              const previousValue = selector(previous);
+              if (!Object.is(value, previousValue)) listener(value, previousValue);
+            };
+            listeners.add(onChange);
+            return () => listeners.delete(onChange);
+          },
+        };
+      }
+      $('naive-src').innerHTML = highlight(createNaiveStore.toString().replace(/^ {6}/gm, ''));
+
+      const counters = { actions: 0, selectors: 0, writes: 0 };
+      let snap = { ...counters };
+      const hueColor = (hue) => `hsl(${hue} 72% 54%)`;
+
+      const createReducer = (side) => (state, action) => {
+        if (action.type !== 'PAINT') return state;
+        const row = (action.index / side) | 0;
+        const col = action.index % side;
+        if (state.rows[row][col] === action.hue) return state;
+        const rows = state.rows.slice();
+        rows[row] = rows[row].with(col, action.hue);
+        return { rows };
+      };
+      const initialState = (side) => ({
+        rows: Array.from({ length: side }, (_, r) =>
+          Array.from({ length: side }, (_, c) => ((r + c) * 360) / (2 * side)),
+        ),
+      });
+
+      const gridEl = $('grid');
+      let cells = [];
+      let unsubscribers = [];
+      let store;
+      let side = Number($('size-select').value);
+      let mode = 'naive';
+      let spoiled = false;
+
+      function mount() {
+        unsubscribers.forEach((off) => off());
+        store = (mode === 'batch' ? createStore : createNaiveStore)(createReducer(side), initialState(side));
+
+        if (cells.length !== side * side) {
+          gridEl.style.gridTemplateColumns = `repeat(${side}, 1fr)`;
+          cells = Array.from({ length: side * side }, () => document.createElement('i'));
+          gridEl.replaceChildren(...cells);
+        }
+
+        unsubscribers = cells.map((cell, index) => {
+          const row = (index / side) | 0;
+          const col = index % side;
+          const hue = (state) => {
+            counters.selectors++;
+            return state.rows[row][col];
+          };
+          cell.style.backgroundColor = hueColor(hue(store.getState()));
+          return store.select(hue, (value) => {
+            counters.writes++;
+            cell.style.backgroundColor = hueColor(value);
+          });
+        });
+        counters.actions = counters.selectors = counters.writes = 0;
+        snap = { ...counters };
+      }
+
+      fetch(location.href)
+        .then((res) => res.text())
+        .then((html) => {
+          const [body] = html.match(/^( *)unsubscribers = cells\.map[\s\S]*?^\1\}\);$/m) ?? [];
+          if (!body) throw new Error('no source');
+          const indent = body.match(/^ */)[0].length;
+          $('cell-src').innerHTML = highlight(body.replace(new RegExp(`^ {${indent}}`, 'gm'), ''));
+        })
+        .catch(
+          () => ($('cell-src').textContent = 'View the page source: each cell calls store.select(selector, listener).'),
+        );
+
+      const FRAMES = 120;
+      const frameTimes = [];
+      let stamps = [];
+      let scriptSamples = [];
+      let running = false;
+      let lastNow = 0;
+      let perFrame = Number($('rate').value);
+      let recorder = null;
+
+      const canvas = $('chart');
+      const ctx = canvas.getContext('2d');
+      const css = getComputedStyle(document.documentElement);
+      const colors = Object.fromEntries(
+        ['good', 'warn', 'bad', 'muted', 'line'].map((name) => [name, css.getPropertyValue(`--${name}`).trim()]),
+      );
+
+      function drawChart() {
+        const ratio = devicePixelRatio || 1;
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
+        if (canvas.width !== Math.round(width * ratio)) {
+          canvas.width = Math.round(width * ratio);
+          canvas.height = Math.round(height * ratio);
+        }
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        const max = 66;
+        const barWidth = width / FRAMES;
+        frameTimes.forEach((dt, i) => {
+          ctx.fillStyle = dt <= 18 ? colors.good : dt <= 34 ? colors.warn : colors.bad;
+          const h = Math.max(2, (Math.min(dt, max) / max) * height);
+          ctx.fillRect(i * barWidth, height - h, Math.max(1, barWidth - 1), h);
+        });
+        ctx.fillStyle = colors.muted;
+        ctx.fillRect(0, height - (16.7 / max) * height, width, 1);
+      }
+
+      const dot = $('dot');
+      function frame(now) {
+        if (!running) return;
+        requestAnimationFrame(frame);
+
+        if (lastNow) {
+          const dt = now - lastNow;
+          frameTimes.push(dt);
+          if (frameTimes.length > FRAMES) frameTimes.shift();
+          stamps.push([now, dt]);
+          recorder?.frames.push(dt);
+        }
+        lastNow = now;
+
+        const sweep = dot.parentElement.clientWidth - 16;
+        dot.style.transform = `translateX(${((now % 2000) / 2000) * sweep}px)`;
+
+        const started = performance.now();
+        const total = side * side;
+        for (let i = 0; i < perFrame; i++) {
+          store.dispatch({ type: 'PAINT', index: (Math.random() * total) | 0, hue: (Math.random() * 360) | 0 });
+        }
+        counters.actions += perFrame;
+        Promise.resolve().then(() => {
+          const ms = performance.now() - started;
+          scriptSamples.push(ms);
+          recorder?.script.push(ms);
+        });
+      }
+
+      let lastReport = performance.now();
+      const verdictClass = (fps) => (fps >= 55 ? 'good' : fps >= 30 ? 'warn' : 'bad');
+      setInterval(() => {
+        const now = performance.now();
+        const seconds = (now - lastReport) / 1000;
+        lastReport = now;
+        if (!running) return;
+
+        stamps = stamps.filter(([t]) => now - t < 1000);
+        const fps = stamps.length;
+        const worst = stamps.reduce((max, [, dt]) => Math.max(max, dt), 0);
+        const script = mean(scriptSamples);
+        scriptSamples = [];
+
+        $('fps').textContent = fmt(fps);
+        $('fps').className = verdictClass(fps);
+        $('fps-state').className = `state ${verdictClass(fps)}`;
+        $('fps-state').textContent = fps >= 55 ? 'smooth' : fps >= 30 ? 'choppy' : 'janky';
+        $('m-worst').textContent = `${worst.toFixed(0)} ms`;
+        $('m-script').textContent = `${script.toFixed(1)} ms`;
+        $('m-actions').textContent = fmt((counters.actions - snap.actions) / seconds);
+        $('m-selectors').textContent = fmt((counters.selectors - snap.selectors) / seconds);
+        $('m-writes').textContent = fmt((counters.writes - snap.writes) / seconds);
+        snap = { ...counters };
+        drawChart();
+      }, 250);
+
+      function startLoop() {
+        if (running) return;
+        running = true;
+        lastNow = 0;
+        stamps = [];
+        requestAnimationFrame(frame);
+      }
+
+      function setMode(next) {
+        mode = next;
+        $('seg').dataset.mode = mode;
+        mount();
+      }
+
+      $('rate').addEventListener('input', (event) => {
+        perFrame = Number(event.target.value);
+        $('rate-val').textContent = perFrame;
+        spoiled = true;
+      });
+      $('size-select').addEventListener('change', (event) => {
+        side = Number(event.target.value);
+        spoiled = true;
+        mount();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) spoiled = true;
+      });
+
+      async function measure(testMode) {
+        setMode(testMode);
+        startLoop();
+        spoiled = document.hidden;
+        await sleep(700);
+        counters.actions = counters.selectors = counters.writes = 0;
+        recorder = { frames: [], script: [] };
+        const started = performance.now();
+        await sleep(3300);
+        const seconds = (performance.now() - started) / 1000;
+        const result = {
+          fps: recorder.frames.length / seconds,
+          p95: percentile(recorder.frames, 0.95),
+          worst: Math.max(...recorder.frames, 0),
+          script: mean(recorder.script),
+          selectors: counters.selectors / recorder.frames.length,
+          writes: counters.writes / recorder.frames.length,
+          spoiled,
+        };
+        recorder = null;
+        return result;
+      }
+
+      function showResults(naive, batch) {
+        const rows = [
+          ['frames per second', (r) => r.fps.toFixed(0), 'fps', 'high'],
+          ['p95 frame time', (r) => `${r.p95.toFixed(1)} ms`, 'p95', 'low'],
+          ['worst frame', (r) => `${r.worst.toFixed(0)} ms`, 'worst', 'low'],
+          ['script per frame', (r) => `${r.script.toFixed(1)} ms`, 'script', 'low'],
+          ['selector calls / frame', (r) => fmt(r.selectors), 'selectors', 'low'],
+          ['DOM writes / frame', (r) => fmt(r.writes), 'writes', 'low'],
+        ];
+        $('results')
+          .querySelector('tbody')
+          .replaceChildren(
+            ...rows.map(([label, show, key, better], index) => {
+              const tr = document.createElement('tr');
+              tr.style.setProperty('--i', index);
+              const batchWins = better === 'high' ? batch[key] >= naive[key] : batch[key] <= naive[key];
+              const cell = (text, win) => {
+                const td = document.createElement('td');
+                td.textContent = text;
+                if (win) td.className = 'win';
+                return td;
+              };
+              const first = document.createElement('td');
+              first.textContent = label;
+              tr.append(first, cell(show(naive), !batchWins), cell(show(batch), batchWins));
+              return tr;
+            }),
+          );
+        $('results').hidden = false;
+
+        const calls = naive.selectors / Math.max(batch.selectors, 1);
+        $('verdict').textContent =
+          `micro-batch-store ran ${calls >= 10 ? fmt(calls) : calls.toFixed(1)}× fewer selector calls: ` +
+          `${naive.fps.toFixed(0)} fps → ${batch.fps.toFixed(0)} fps, p95 frame ${naive.p95.toFixed(0)} ms → ${batch.p95.toFixed(0)} ms.`;
+      }
+
+      const STORE_NAMES = { naive: 'naive store', batch: 'micro-batch-store' };
+      const setAutoplayUi = (active, text) => {
+        $('auto').dataset.active = String(active);
+        $('auto-text').textContent = text;
+      };
+
+      async function autoplay() {
+        for (;;) {
+          const results = {};
+          for (const [index, name] of ['naive', 'batch'].entries()) {
+            let result;
+            do {
+              while (document.hidden) await sleep(400);
+              setAutoplayUi(true, `Autoplay: now playing the ${STORE_NAMES[name]} (${index + 1} of 2)`);
+              result = await measure(name);
+            } while (result.spoiled);
+            results[name] = result;
+          }
+          showResults(results.naive, results.batch);
+        }
+      }
+
+      mount();
+      drawChart();
+
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setAutoplayUi(false, 'Autoplay is off because your system prefers reduced motion.');
+        $('play-anyway').hidden = false;
+        $('play-anyway').addEventListener('click', () => {
+          $('play-anyway').hidden = true;
+          autoplay();
+        });
+      } else {
+        setAutoplayUi(true, 'Autoplay starting…');
+        setTimeout(autoplay, 600);
+      }
+    </script>
+  </body>
+</html>

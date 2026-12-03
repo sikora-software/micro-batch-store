@@ -9,3 +9,6 @@ dist/
 
 # macOS-specific files
 .DS_Store
+
+# demo site assembled for Vercel
+site/
