@@ -1,5 +1,11 @@
 # micro-batch-store
 
+## 0.6.1
+
+### Patch Changes
+
+- 5792c42: Improve the README: link the live demo and uicolor.dev, add a "Why" section, document error behavior, and fix the quick-start reducer so it typechecks.
+
 ## 0.6.0
 
 ### Minor Changes
