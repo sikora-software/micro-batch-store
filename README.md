@@ -3,7 +3,17 @@
 [![npm version](https://img.shields.io/npm/v/micro-batch-store.svg?style=flat-square)](https://www.npmjs.com/package/micro-batch-store)
 [![license](https://img.shields.io/npm/l/micro-batch-store.svg?style=flat-square)](https://github.com/sikora-software/micro-batch-store/blob/main/LICENSE)
 
-A small, dependency-free state store with synchronous reducers and action effects, plus microtask-batched subscriber notifications and selections.
+A small, dependency-free state store with synchronous reducers and action effects, plus microtask-batched subscriber notifications and selections. Under 1 KB gzipped.
+
+**[Live demo](https://micro-batch-store-demo.vercel.app/)**: thousands of cells, each subscribed to its own slice of state, repainted by hundreds of actions per frame. The demo alternates between a naive store and micro-batch-store with live fps and frame-time meters. Its source is in [`examples/demo`](examples/demo).
+
+Used in production by [uicolor.dev](https://uicolor.dev), a UI color tool.
+
+## Why
+
+Many simple stores notify every subscriber on every dispatch. When a burst of actions arrives in the same tick, such as a drag, a stream of events or a bulk import, each subscriber and selector runs once per action.
+
+micro-batch-store reduces state synchronously, so `getState()` is always current, and notifies subscribers once per microtask with the final state. Selections run once per batch and call their listener only when the selected value changed.
 
 ## Installation
 
@@ -26,9 +36,9 @@ type Action =
 const reducer: Reducer<State, Action> = (state, action) => {
   switch (action.type) {
     case 'INCREMENT':
-      return { count: state.count + 1 };
+      return { ...state, count: state.count + 1 };
     case 'DECREMENT':
-      return { count: state.count - 1 };
+      return { ...state, count: state.count - 1 };
     case 'GENERATE_RANDOM_COLOR':
       return state;
     case 'SET_COLOR':
@@ -85,7 +95,7 @@ const selectColor = (state: State) => state.color;
 const selectSummary = createSelector([selectCount, selectColor], (count, color) => ({ count, color }));
 ```
 
-Each selector instance keeps a one-entry cache. Keep input selectors focused on reading stable state values, and put the derived calculation in the result function.
+Each selector instance keeps a one-entry cache. Keep input selectors focused on reading stable state values, and put the derived calculation in the result function. The returned selector accepts any state that satisfies all of its input selectors.
 
 ## Middleware
 
@@ -121,6 +131,13 @@ function createRandomColor(): string {
 
 The follow-up action is processed after the current action's middleware and effects finish. Subscribers then receive the resulting state once in their scheduled microtask. Use memoized selectors for derived state instead of dispatching duplicate derived data into the store.
 
+An effect can also keep `dispatch()` and call it later, for example after a request finishes. An effect that dispatches on every action it receives, including its own, never ends: guard follow-up dispatches with a condition on the action or the state.
+
+## Errors
+
+- If a reducer, middleware or effect throws, `dispatch()` rethrows the error. A throwing reducer leaves the state as it was, actions that were already reduced stay applied, queued follow-up actions are discarded, and the store stays usable.
+- A subscriber or selection listener that throws does not stop the others. Each error is rethrown in its own microtask, so it reaches the global error handler like any uncaught exception without affecting the store.
+
 ## Helpers (optional)
 
 `micro-batch-store/helpers` is a separate entry point. Importing only `micro-batch-store` never includes it, so you pay for it only when you use it (about 200 B gzipped).
@@ -139,7 +156,7 @@ export const actions = {
 
 export type Action = ActionOf<typeof actions>;
 
-actions.setColor('#3366ff'); // { type: 'SET_COLOR', color: '#3366ff', origin: undefined }
+actions.setColor('#3366ff'); // { color: '#3366ff', origin: undefined, type: 'SET_COLOR' }
 actions.setColor.type; // 'SET_COLOR'
 ```
 
@@ -182,12 +199,15 @@ expect(listener).toHaveBeenCalledOnce();
 - `createStore(reducer, initialState)` creates a store.
 - `getState()` returns the current state.
 - `dispatch(action)` runs the reducer and action handlers synchronously, then schedules subscriber notification.
-- `subscribe(listener)` listens for committed state batches.
-- `select(selector, listener)` listens for changes to a selected value.
+- `subscribe(listener)` listens for committed state batches and returns an unsubscribe function.
+- `select(selector, listener)` listens for changes to a selected value and returns an unsubscribe function.
 - `addMiddleware(middleware)` registers synchronous per-action middleware and returns a removal function.
 - `addEffect(effect)` registers a per-action effect and returns a removal function.
 - `createSelector(inputs, result)` creates a memoized derived-state selector.
+- `version` is the installed package version.
 - `createAction`, `ActionOf` and `createPropSelector` come from `micro-batch-store/helpers`; `flush` comes from `micro-batch-store/test`.
+
+All types are exported: `Reducer`, `Store`, `Listener`, `Middleware`, `Effect`, `EffectContext`, `Selector` and `SelectionListener`.
 
 ---
 
