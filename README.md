@@ -23,40 +23,89 @@ npm install micro-batch-store
 
 ## Quick start
 
+A tiny color app in one file: typed actions, a reducer, an effect, a derived selector, and a burst of 360 dispatches that repaints once.
+
+```ts
+import { createSelector, createStore, type Reducer } from 'micro-batch-store';
+import { type ActionOf, createAction, createPropSelector, props } from 'micro-batch-store/helpers';
+
+// 1. Describe what can happen
+const actions = {
+  setHue: createAction('SET_HUE', props<{ hue: number }>()),
+  toggleTheme: createAction('TOGGLE_THEME'),
+  randomize: createAction('RANDOMIZE'),
+};
+type Action = ActionOf<typeof actions>;
+
+// 2. Decide how state changes
+type State = { hue: number; theme: 'light' | 'dark' };
+
+const reducer: Reducer<State, Action> = (state, action) => {
+  if (actions.setHue.match(action)) return { ...state, hue: action.hue };
+  if (actions.toggleTheme.match(action)) return { ...state, theme: state.theme === 'dark' ? 'light' : 'dark' };
+  return state;
+};
+
+const initialState: State = { hue: 210, theme: 'dark' };
+const store = createStore(reducer, initialState);
+
+// 3. React to actions
+store.addEffect((action, _state, _previousState, { dispatch }) => {
+  if (actions.randomize.match(action)) dispatch(actions.setHue({ hue: Math.floor(Math.random() * 360) }));
+});
+
+// 4. Derive a value and observe it
+const select = createPropSelector<State>();
+const selectSwatch = createSelector(
+  [select('hue'), select('theme')],
+  (hue, theme) => `hsl(${hue} 80% ${theme === 'dark' ? 60 : 40}%)`,
+);
+
+store.select(selectSwatch, (color) => {
+  document.body.style.background = color;
+});
+
+// 5. Dispatch a burst: state is current immediately, subscribers run once
+for (let hue = 0; hue < 360; hue++) store.dispatch(actions.setHue({ hue }));
+
+console.log(store.getState().hue); // 359
+// The listener runs once, in a microtask, with the final color.
+```
+
+The rest of this page breaks that example down: the [basic store](#the-basic-store) works on its own, and the [helpers](#helpers-optional) are optional sugar on top.
+
+## The basic store
+
+The core needs no helpers: actions are plain objects and the reducer is a plain function.
+
 ```ts
 import { createStore, type Reducer } from 'micro-batch-store';
 
-type State = { count: number; color: string };
-type Action =
-  | { type: 'INCREMENT' }
-  | { type: 'DECREMENT' }
-  | { type: 'GENERATE_RANDOM_COLOR' }
-  | { type: 'SET_COLOR'; color: string };
+type State = { count: number; step: number };
+type Action = { type: 'INCREMENT' } | { type: 'ADD'; amount: number } | { type: 'RESET' };
 
 const reducer: Reducer<State, Action> = (state, action) => {
   switch (action.type) {
     case 'INCREMENT':
-      return { ...state, count: state.count + 1 };
-    case 'DECREMENT':
-      return { ...state, count: state.count - 1 };
-    case 'GENERATE_RANDOM_COLOR':
-      return state;
-    case 'SET_COLOR':
-      return state.color === action.color ? state : { ...state, color: action.color };
+      return { ...state, count: state.count + state.step };
+    case 'ADD':
+      return { ...state, count: state.count + action.amount };
+    case 'RESET':
+      return { ...state, count: 0 };
   }
 };
 
-const store = createStore(reducer, { count: 0, color: '#3366ff' });
+const store = createStore(reducer, { count: 0, step: 1 });
 
 store.subscribe((state, previousState) => {
-  console.log(`${previousState.count} -> ${state.count}; color: ${state.color}`);
+  console.log(`${previousState.count} -> ${state.count}`);
 });
 
 store.dispatch({ type: 'INCREMENT' });
-store.dispatch({ type: 'INCREMENT' });
+store.dispatch({ type: 'ADD', amount: 10 });
 
-console.log(store.getState().count); // 2; state updates synchronously
-// The subscriber runs once in a microtask with the final state.
+console.log(store.getState().count); // 11; state updates synchronously
+// The subscriber runs once in a microtask: 0 -> 11
 ```
 
 ## Dispatch and notification timing
@@ -90,9 +139,9 @@ Use `createSelector()` when deriving a value is expensive or returns a new array
 import { createSelector } from 'micro-batch-store';
 
 const selectCount = (state: State) => state.count;
-const selectColor = (state: State) => state.color;
+const selectStep = (state: State) => state.step;
 
-const selectSummary = createSelector([selectCount, selectColor], (count, color) => ({ count, color }));
+const selectProgress = createSelector([selectCount, selectStep], (count, step) => ({ count, steps: count / step }));
 ```
 
 Each selector instance keeps a one-entry cache. Keep input selectors focused on reading stable state values, and put the derived calculation in the result function. The returned selector accepts any state that satisfies all of its input selectors.
@@ -115,18 +164,12 @@ Effects run synchronously after the reducer, once per dispatched action. They re
 
 ```ts
 const removeEffect = store.addEffect((action, _state, _previousState, { dispatch }) => {
-  if (action.type === 'GENERATE_RANDOM_COLOR') {
-    dispatch({ type: 'SET_COLOR', color: createRandomColor() });
+  if (action.type === 'RESET') {
+    dispatch({ type: 'ADD', amount: 10 });
   }
 });
 
 removeEffect();
-
-function createRandomColor(): string {
-  return `#${Math.floor(Math.random() * 0xffffff)
-    .toString(16)
-    .padStart(6, '0')}`;
-}
 ```
 
 The follow-up action is processed after the current action's middleware and effects finish. Subscribers then receive the resulting state once in their scheduled microtask. Use memoized selectors for derived state instead of dispatching duplicate derived data into the store.
@@ -190,7 +233,7 @@ const selectColor = select('color');
 ```ts
 import { flush } from 'micro-batch-store/test';
 
-store.dispatch(actions.setColor('#3366ff'));
+store.dispatch(actions.setColor({ color: '#3366ff' }));
 await flush();
 
 expect(listener).toHaveBeenCalledOnce();
