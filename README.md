@@ -144,21 +144,23 @@ An effect can also keep `dispatch()` and call it later, for example after a requ
 
 ### Action creators
 
-`createAction(type)` creates an action with no fields. Add a `prepare` callback to build the other fields from the creator's arguments; its result is merged into a flat action.
+`createAction(type, props<Props>())` declares an action once: the fields are written a single time, and the creator takes one object with them.
 
 ```ts
-import { createAction, type ActionOf } from 'micro-batch-store/helpers';
+import { createAction, props, type ActionOf } from 'micro-batch-store/helpers';
 
 export const actions = {
   reset: createAction('RESET'),
-  setColor: createAction('SET_COLOR', (color: string, origin?: 'history') => ({ color, origin })),
+  setColor: createAction('SET_COLOR', props<{ color: string; origin?: 'history' }>()),
 };
 
 export type Action = ActionOf<typeof actions>;
 
-actions.setColor('#3366ff'); // { color: '#3366ff', origin: undefined, type: 'SET_COLOR' }
+actions.setColor({ color: '#3366ff' }); // { type: 'SET_COLOR', color: '#3366ff' }
 actions.setColor.type; // 'SET_COLOR'
 ```
+
+The action is flat, optional props stay absent when the caller leaves them out, and `type` can never be overridden (`props<{ type: string }>()` does not compile). With no required props the argument is optional.
 
 Each creator has a `match()` type guard that narrows an action, for example inside a reducer or an effect:
 
@@ -205,7 +207,7 @@ expect(listener).toHaveBeenCalledOnce();
 - `addEffect(effect)` registers a per-action effect and returns a removal function.
 - `createSelector(inputs, result)` creates a memoized derived-state selector.
 - `version` is the installed package version.
-- `createAction`, `ActionOf` and `createPropSelector` come from `micro-batch-store/helpers`; `flush` comes from `micro-batch-store/test`.
+- `createAction`, `props`, `ActionOf` and `createPropSelector` come from `micro-batch-store/helpers`; `flush` comes from `micro-batch-store/test`.
 
 All types are exported: `Reducer`, `Store`, `Listener`, `Middleware`, `Effect`, `EffectContext`, `Selector` and `SelectionListener`.
 

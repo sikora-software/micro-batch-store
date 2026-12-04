@@ -13,13 +13,19 @@ export type ActionOf<TCreators extends Record<string, (...args: never[]) => unkn
   TCreators[keyof TCreators]
 >;
 
+export type Props<TProps extends object> = { readonly _props?: TProps };
+
+type PropsArgs<TProps extends object> = Partial<TProps> extends TProps ? [props?: TProps] : [props: TProps];
+
+export const props = <TProps extends object & { type?: never }>(): Props<TProps> => undefined as never;
+
 export function createAction<TType extends string>(type: TType): ActionCreator<TType, [], { type: TType }>;
-export function createAction<TType extends string, TArgs extends unknown[], TFields extends object>(
+export function createAction<TType extends string, TProps extends object>(
   type: TType,
-  prepare: (...args: TArgs) => TFields,
-): ActionCreator<TType, TArgs, Flatten<{ type: TType } & TFields>>;
-export function createAction(type: string, prepare?: (...args: never[]) => object): unknown {
-  const create = (...args: never[]) => ({ ...prepare?.(...args), type });
+  config: Props<TProps>,
+): ActionCreator<TType, PropsArgs<TProps>, Flatten<{ type: TType } & TProps>>;
+export function createAction(type: string): unknown {
+  const create = (fields?: object) => ({ ...fields, type });
   return Object.assign(create, { type, match: (action: { type: string }) => action.type === type });
 }
 

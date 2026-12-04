@@ -1,52 +1,64 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { createStore } from '../create-store';
-import { type ActionOf, createAction, createPropSelector } from '../helpers';
+import { type ActionOf, createAction, createPropSelector, props } from '../helpers';
 import type { Reducer } from '../types';
 
 describe('createAction', () => {
-  it('creates a type-only action without a prepare callback', () => {
+  it('creates a type-only action', () => {
     const reset = createAction('RESET');
 
-    expect(reset()).toEqual({ type: 'RESET' });
+    expect(reset()).toStrictEqual({ type: 'RESET' });
     expect(reset.type).toBe('RESET');
   });
 
-  it('spreads the fields returned by prepare into a flat action', () => {
-    const setTheme = createAction('SET_THEME', (theme: 'light' | 'dark') => ({ theme }));
+  it('takes one object with props<T>() and spreads it into a flat action', () => {
+    const addUser = createAction('[User] Add user', props<{ name: string; age: number }>());
 
-    expect(setTheme('dark')).toEqual({ type: 'SET_THEME', theme: 'dark' });
+    expect(addUser({ name: 'Ada', age: 36 })).toStrictEqual({ type: '[User] Add user', name: 'Ada', age: 36 });
+    expect(addUser.type).toBe('[User] Add user');
   });
 
-  it('forwards every argument to prepare, including optional ones', () => {
-    const setColor = createAction('SET_COLOR', (color: string, origin?: 'history') => ({
-      color,
-      ...(origin ? { origin } : {}),
-    }));
+  it('keeps optional props absent when the caller leaves them out', () => {
+    const setGenerator = createAction('SET_GENERATOR', props<{ engine: string; mode?: string; origin?: 'history' }>());
 
-    expect(setColor('red')).toEqual({ type: 'SET_COLOR', color: 'red' });
-    expect(setColor('red', 'history')).toEqual({ type: 'SET_COLOR', color: 'red', origin: 'history' });
+    expect(setGenerator({ engine: 'tonal' })).toStrictEqual({ type: 'SET_GENERATOR', engine: 'tonal' });
+    expect(setGenerator({ engine: 'tonal', origin: 'history' })).toStrictEqual({
+      type: 'SET_GENERATOR',
+      engine: 'tonal',
+      origin: 'history',
+    });
   });
 
-  it('never lets prepare override the action type', () => {
-    const tricky = createAction('REAL', () => ({ type: 'FAKE' }));
+  it('never lets props override the action type', () => {
+    const sneaky = createAction('REAL', props<{ value: number }>());
 
-    expect(tricky().type).toBe('REAL');
+    expect(sneaky({ value: 1, type: 'FAKE' } as { value: number }).type).toBe('REAL');
+  });
+
+  it('does not keep a reference to the props object', () => {
+    const add = createAction('ADD', props<{ amount: number }>());
+    const input = { amount: 1 };
+
+    const action = add(input);
+    input.amount = 99;
+
+    expect(action).toStrictEqual({ type: 'ADD', amount: 1 });
   });
 
   it('matches only its own actions', () => {
     const increment = createAction('INCREMENT');
-    const add = createAction('ADD', (amount: number) => ({ amount }));
+    const add = createAction('ADD', props<{ amount: number }>());
 
     expect(increment.match(increment())).toBe(true);
-    expect(increment.match(add(1))).toBe(false);
+    expect(increment.match(add({ amount: 1 }))).toBe(false);
     expect(add.match({ type: 'ADD', amount: 5 })).toBe(true);
   });
 
   it('works end to end with a reducer, an effect and ActionOf', () => {
     const actions = {
       increment: createAction('INCREMENT'),
-      add: createAction('ADD', (amount: number) => ({ amount })),
+      add: createAction('ADD', props<{ amount: number }>()),
     };
     type Action = ActionOf<typeof actions>;
     type State = { count: number };
@@ -57,7 +69,7 @@ describe('createAction', () => {
     };
     const store = createStore(reducer, { count: 0 });
     store.addEffect((action, _state, _previous, { dispatch }) => {
-      if (actions.increment.match(action)) dispatch(actions.add(10));
+      if (actions.increment.match(action)) dispatch(actions.add({ amount: 10 }));
     });
 
     store.dispatch(actions.increment());
@@ -84,40 +96,53 @@ describe('createPropSelector', () => {
 });
 
 describe('helpers types', () => {
-  type Theme = 'light' | 'dark';
+  type User = { id: number; name: string };
 
-  it('infers action shapes and creator arguments', () => {
+  it('infers a flat action and one object argument from props<T>()', () => {
     const reset = createAction('RESET');
-    const setTheme = createAction('SET_THEME', (theme: Theme) => ({ theme }));
-    const setColor = createAction('SET_COLOR', (color: string, origin?: 'history') => ({
-      color,
-      ...(origin ? { origin } : {}),
-    }));
+    const addUser = createAction('[User] Add user', props<{ user: User }>());
+    const setGenerator = createAction('SET_GENERATOR', props<{ engine: string; mode?: string }>());
+    const refresh = createAction('REFRESH', props<{ force?: boolean }>());
 
     expectTypeOf(reset).returns.toEqualTypeOf<{ type: 'RESET' }>();
-    expectTypeOf(setTheme).returns.toEqualTypeOf<{ type: 'SET_THEME'; theme: Theme }>();
-    expectTypeOf(setTheme).parameters.toEqualTypeOf<[theme: Theme]>();
-    expectTypeOf(setColor).parameters.toEqualTypeOf<[color: string, origin?: 'history']>();
-    expectTypeOf(setTheme.type).toEqualTypeOf<'SET_THEME'>();
+    expectTypeOf(reset).parameters.toEqualTypeOf<[]>();
+    expectTypeOf(addUser).returns.toEqualTypeOf<{ type: '[User] Add user'; user: User }>();
+    expectTypeOf(addUser).parameters.toEqualTypeOf<[props: { user: User }]>();
+    expectTypeOf(setGenerator).returns.toEqualTypeOf<{ type: 'SET_GENERATOR'; engine: string; mode?: string }>();
+    expectTypeOf(refresh).parameters.toEqualTypeOf<[props?: { force?: boolean }]>();
+    expectTypeOf(addUser.type).toEqualTypeOf<'[User] Add user'>();
 
-    // @ts-expect-error theme must be a Theme
-    setTheme('blue');
-    // @ts-expect-error the creator without prepare takes no arguments
+    refresh();
+    // @ts-expect-error the type-only creator takes no arguments
     reset('x');
+    // @ts-expect-error the user prop is required
+    addUser({});
+    // @ts-expect-error user must be a User
+    addUser({ user: 'Ada' });
+    // @ts-expect-error unknown props are rejected
+    addUser({ user: { id: 1, name: 'Ada' }, extra: true });
+    // @ts-expect-error a creator with required props needs an argument
+    addUser();
+  });
+
+  it('rejects a props type that declares its own type field', () => {
+    // @ts-expect-error type is reserved for the action type
+    props<{ type: string }>();
+    props<{ kind: string }>();
   });
 
   it('derives the action union with ActionOf and narrows it with match', () => {
     const actions = {
       reset: createAction('RESET'),
-      setTheme: createAction('SET_THEME', (theme: Theme) => ({ theme })),
+      add: createAction('ADD', props<{ amount: number }>()),
     };
     type Action = ActionOf<typeof actions>;
 
-    expectTypeOf<Action>().toEqualTypeOf<{ type: 'RESET' } | { type: 'SET_THEME'; theme: Theme }>();
+    expectTypeOf<Action>().toEqualTypeOf<{ type: 'RESET' } | { type: 'ADD'; amount: number }>();
 
     const narrow = (action: Action) => {
-      if (actions.setTheme.match(action)) {
-        expectTypeOf(action).toEqualTypeOf<{ type: 'SET_THEME'; theme: Theme }>();
+      if (actions.add.match(action)) {
+        expectTypeOf(action).toEqualTypeOf<{ type: 'ADD'; amount: number }>();
       } else {
         expectTypeOf(action).toEqualTypeOf<{ type: 'RESET' }>();
       }
