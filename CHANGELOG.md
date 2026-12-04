@@ -1,5 +1,11 @@
 # micro-batch-store
 
+## 0.7.1
+
+### Patch Changes
+
+- f046978: Rework the README quick start into a full showcase (actions, reducer, effect, derived selector and a batched burst), add a separate "The basic store" section, and fix the stale `setColor` call in the testing example.
+
 ## 0.7.0
 
 ### Minor Changes
