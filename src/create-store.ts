@@ -1,4 +1,4 @@
-import type { Effect, Listener, Middleware, Reducer, Selector, Store } from './types';
+import type { Effect, Listener, Middleware, Reducer, SelectionListener, SelectOptions, Selector, Store } from './types';
 
 export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Store<S, A> => {
   let currentState = initialState;
@@ -76,12 +76,22 @@ export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Stor
     return () => listeners.delete(listener);
   };
 
-  const select = <T>(selector: Selector<S, T>, listener: (value: T, previousValue: T) => void): (() => void) =>
-    subscribe((state, previousState) => {
-      const previousValue = selector(previousState);
+  const select = <T>(
+    selector: Selector<S, T>,
+    listener: SelectionListener<T, never>,
+    options?: SelectOptions,
+  ): (() => void) => {
+    let current = selector(currentState);
+    if (options?.immediate) listener(current, undefined as never);
+
+    return subscribe((state) => {
       const value = selector(state);
-      if (!Object.is(value, previousValue)) listener(value, previousValue);
+      if (Object.is(value, current)) return;
+      const previousValue = current;
+      current = value;
+      listener(value, previousValue as never);
     });
+  };
 
   const addMiddleware = (middleware: Middleware<S, A>): (() => void) => {
     middlewares.add(middleware);

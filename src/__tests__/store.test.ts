@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 
+import { createSelector } from '../create-selector';
 import { createStore } from '../create-store';
 import type { EffectContext, Reducer } from '../types';
 
@@ -466,6 +467,123 @@ describe('micro-batch-store core', () => {
       await Promise.resolve();
 
       expect(listener).toHaveBeenCalledOnce();
+    });
+
+    it('should start from the state at subscription, not from the start of a pending batch', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+
+      store.dispatch({ type: 'INCREMENT' });
+      store.select((state) => state.count, listener);
+      await Promise.resolve();
+      expect(listener).not.toHaveBeenCalled();
+
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+      expect(listener.mock.calls).toEqual([[2, 1]]);
+    });
+
+    it('should run a memoized selector shared by many subscriptions once per change', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const compute = vi.fn((count: number) => ({ count }));
+      const selector = createSelector([(state: State) => state.count], compute);
+      const listeners = Array.from({ length: 10 }, () => vi.fn());
+      listeners.forEach((listener) => store.select(selector, listener));
+      expect(compute).toHaveBeenCalledOnce();
+
+      for (let change = 1; change <= 3; change++) {
+        compute.mockClear();
+        store.dispatch({ type: 'INCREMENT' });
+        await Promise.resolve();
+
+        expect(compute).toHaveBeenCalledOnce();
+        const values = listeners.map((listener) => listener.mock.lastCall?.[0] as unknown);
+        expect(new Set(values).size).toBe(1);
+      }
+    });
+
+    it('should remember the new value even when the listener throws', () => {
+      const tasks: (() => void)[] = [];
+      vi.stubGlobal('queueMicrotask', (task: () => void) => tasks.push(task));
+      try {
+        const store = createStore(reducer, { count: 0 });
+        const listener = vi.fn().mockImplementationOnce(() => {
+          throw new Error('listener failed');
+        });
+        store.select((state) => state.count, listener);
+
+        store.dispatch({ type: 'INCREMENT' });
+        tasks[0]?.();
+        store.dispatch({ type: 'INCREMENT' });
+        tasks[2]?.();
+
+        expect(listener.mock.calls).toEqual([
+          [1, 0],
+          [2, 1],
+        ]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    describe('immediate', () => {
+      it('should call the listener synchronously with the current value, then on changes', async () => {
+        const store = createStore(reducer, { count: 3 });
+        const listener = vi.fn();
+        const unsubscribe = store.select((state) => state.count, listener, { immediate: true });
+        expect(listener.mock.calls).toEqual([[3, undefined]]);
+
+        store.dispatch({ type: 'INCREMENT' });
+        await Promise.resolve();
+        expect(listener.mock.calls).toEqual([
+          [3, undefined],
+          [4, 3],
+        ]);
+
+        unsubscribe();
+        store.dispatch({ type: 'INCREMENT' });
+        await Promise.resolve();
+        expect(listener).toHaveBeenCalledTimes(2);
+      });
+
+      it('should not repeat a value already delivered when a batch was pending', async () => {
+        const store = createStore(reducer, { count: 0 });
+        const listener = vi.fn();
+
+        store.dispatch({ type: 'INCREMENT' });
+        store.select((state) => state.count, listener, { immediate: true });
+        await Promise.resolve();
+
+        expect(listener.mock.calls).toEqual([[1, undefined]]);
+      });
+
+      it('should deliver a change the listener dispatches during the immediate call', async () => {
+        const store = createStore(reducer, { count: 0 });
+        const seen: number[] = [];
+        store.select(
+          (state) => state.count,
+          (count) => {
+            seen.push(count);
+            if (count === 0) store.dispatch({ type: 'INCREMENT' });
+          },
+          { immediate: true },
+        );
+        await Promise.resolve();
+
+        expect(seen).toEqual([0, 1]);
+      });
+
+      it('should not subscribe when the immediate call throws', async () => {
+        const store = createStore(reducer, { count: 0 });
+        const listener = vi.fn(() => {
+          throw new Error('render failed');
+        });
+        expect(() => store.select((state) => state.count, listener, { immediate: true })).toThrow('render failed');
+
+        store.dispatch({ type: 'INCREMENT' });
+        await Promise.resolve();
+        expect(listener).toHaveBeenCalledOnce();
+      });
     });
   });
 });
