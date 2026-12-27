@@ -21,8 +21,7 @@ export const createSelector = <const TSelectors extends readonly InputSelector[]
   return (state: SelectorState<TSelectors>): TResult => {
     const inputs = inputSelectors.map((selector) => selector(state as never));
     const hasSameInputs =
-      previousInputs !== null &&
-      inputs.length === previousInputs.length &&
+      inputs.length === previousInputs?.length &&
       inputs.every((input, index) => Object.is(input, previousInputs?.[index]));
 
     if (hasSameInputs) return previousResult;
