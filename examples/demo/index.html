@@ -636,7 +636,7 @@
         store underneath changes.
       </p>
       <div class="badges reveal" style="--i: 3">
-        <span class="badge">version <b id="version">…</b></span>
+        <span class="badge">version <b id="version">local</b></span>
         <span class="badge"><b id="size">…</b> gzipped</span>
         <span class="badge">0 dependencies</span>
       </div>
@@ -837,8 +837,7 @@
         $('banner').style.display = 'block';
         throw new Error('micro-batch-store dist not found');
       }
-      const { createStore, version } = lib;
-      $('version').textContent = version;
+      const { createStore } = lib;
       fetch(libUrl)
         .then((res) => res.blob())
         .then((blob) => new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
