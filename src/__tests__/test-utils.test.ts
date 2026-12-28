@@ -28,7 +28,7 @@ describe('flush', () => {
     store.addEffect((_action, state, _previous, { dispatch }) => {
       if (state.count < 3) dispatch('INCREMENT');
     });
-    store.select((state) => state.count, listener);
+    store.selectChanges((state) => state.count, listener);
 
     store.dispatch('INCREMENT');
     await flush();

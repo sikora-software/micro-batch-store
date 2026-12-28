@@ -118,7 +118,7 @@ describe('micro-batch-store core', () => {
   it('should select derived values from batched state updates', async () => {
     const store = createStore(reducer, { count: 0 });
     const listener = vi.fn();
-    store.select((state) => state.count % 2, listener);
+    store.selectChanges((state) => state.count % 2, listener);
 
     store.dispatch({ type: 'INCREMENT' });
     store.dispatch({ type: 'INCREMENT' });
@@ -420,11 +420,11 @@ describe('micro-batch-store core', () => {
     });
   });
 
-  describe('select', () => {
+  describe('selectChanges', () => {
     it('should not call the listener when the selected value is unchanged', async () => {
       const store = createStore(reducer, { count: 0 });
       const listener = vi.fn();
-      store.select((state) => state.count > 100, listener);
+      store.selectChanges((state) => state.count > 100, listener);
 
       store.dispatch({ type: 'INCREMENT' });
       await Promise.resolve();
@@ -435,7 +435,7 @@ describe('micro-batch-store core', () => {
     it('should pass the previous selected value from the previous batch', async () => {
       const store = createStore(reducer, { count: 0 });
       const listener = vi.fn();
-      store.select((state) => state.count, listener);
+      store.selectChanges((state) => state.count, listener);
 
       store.dispatch({ type: 'SET', value: 5 });
       await Promise.resolve();
@@ -449,7 +449,7 @@ describe('micro-batch-store core', () => {
     it('should stop notifying after unsubscribing', async () => {
       const store = createStore(reducer, { count: 0 });
       const listener = vi.fn();
-      const unsubscribe = store.select((state) => state.count, listener);
+      const unsubscribe = store.selectChanges((state) => state.count, listener);
 
       unsubscribe();
       store.dispatch({ type: 'INCREMENT' });
@@ -461,7 +461,7 @@ describe('micro-batch-store core', () => {
     it('should compare selected values with Object.is', async () => {
       const store = createStore(reducer, { count: 0 });
       const listener = vi.fn();
-      store.select((state) => ({ count: state.count }), listener);
+      store.selectChanges((state) => ({ count: state.count }), listener);
 
       store.dispatch({ type: 'INCREMENT' });
       await Promise.resolve();
@@ -474,7 +474,7 @@ describe('micro-batch-store core', () => {
       const listener = vi.fn();
 
       store.dispatch({ type: 'INCREMENT' });
-      store.select((state) => state.count, listener);
+      store.selectChanges((state) => state.count, listener);
       await Promise.resolve();
       expect(listener).not.toHaveBeenCalled();
 
@@ -488,7 +488,9 @@ describe('micro-batch-store core', () => {
       const compute = vi.fn((count: number) => ({ count }));
       const selector = createSelector([(state: State) => state.count], compute);
       const listeners = Array.from({ length: 10 }, () => vi.fn());
-      listeners.forEach((listener) => store.select(selector, listener));
+      listeners.forEach((listener, index) =>
+        index % 2 ? store.select(selector, listener) : store.selectChanges(selector, listener),
+      );
       expect(compute).toHaveBeenCalledOnce();
 
       for (let change = 1; change <= 3; change++) {
@@ -510,7 +512,7 @@ describe('micro-batch-store core', () => {
         const listener = vi.fn().mockImplementationOnce(() => {
           throw new Error('listener failed');
         });
-        store.select((state) => state.count, listener);
+        store.selectChanges((state) => state.count, listener);
 
         store.dispatch({ type: 'INCREMENT' });
         tasks[0]?.();
@@ -525,65 +527,64 @@ describe('micro-batch-store core', () => {
         vi.unstubAllGlobals();
       }
     });
+  });
 
-    describe('immediate', () => {
-      it('should call the listener synchronously with the current value, then on changes', async () => {
-        const store = createStore(reducer, { count: 3 });
-        const listener = vi.fn();
-        const unsubscribe = store.select((state) => state.count, listener, { immediate: true });
-        expect(listener.mock.calls).toEqual([[3, undefined]]);
+  describe('select', () => {
+    it('should call the listener synchronously with the current value, then on changes', async () => {
+      const store = createStore(reducer, { count: 3 });
+      const listener = vi.fn();
+      const unsubscribe = store.select((state) => state.count, listener);
+      expect(listener.mock.calls).toEqual([[3, undefined]]);
 
-        store.dispatch({ type: 'INCREMENT' });
-        await Promise.resolve();
-        expect(listener.mock.calls).toEqual([
-          [3, undefined],
-          [4, 3],
-        ]);
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+      expect(listener.mock.calls).toEqual([
+        [3, undefined],
+        [4, 3],
+      ]);
 
-        unsubscribe();
-        store.dispatch({ type: 'INCREMENT' });
-        await Promise.resolve();
-        expect(listener).toHaveBeenCalledTimes(2);
+      unsubscribe();
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+      expect(listener).toHaveBeenCalledTimes(2);
+    });
+
+    it('should not repeat a value already delivered when a batch was pending', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+
+      store.dispatch({ type: 'INCREMENT' });
+      store.select((state) => state.count, listener);
+      await Promise.resolve();
+
+      expect(listener.mock.calls).toEqual([[1, undefined]]);
+    });
+
+    it('should deliver a change the listener dispatches during the first call', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const seen: number[] = [];
+      store.select(
+        (state) => state.count,
+        (count) => {
+          seen.push(count);
+          if (count === 0) store.dispatch({ type: 'INCREMENT' });
+        },
+      );
+      await Promise.resolve();
+
+      expect(seen).toEqual([0, 1]);
+    });
+
+    it('should not subscribe when the first call throws', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn(() => {
+        throw new Error('render failed');
       });
+      expect(() => store.select((state) => state.count, listener)).toThrow('render failed');
 
-      it('should not repeat a value already delivered when a batch was pending', async () => {
-        const store = createStore(reducer, { count: 0 });
-        const listener = vi.fn();
-
-        store.dispatch({ type: 'INCREMENT' });
-        store.select((state) => state.count, listener, { immediate: true });
-        await Promise.resolve();
-
-        expect(listener.mock.calls).toEqual([[1, undefined]]);
-      });
-
-      it('should deliver a change the listener dispatches during the immediate call', async () => {
-        const store = createStore(reducer, { count: 0 });
-        const seen: number[] = [];
-        store.select(
-          (state) => state.count,
-          (count) => {
-            seen.push(count);
-            if (count === 0) store.dispatch({ type: 'INCREMENT' });
-          },
-          { immediate: true },
-        );
-        await Promise.resolve();
-
-        expect(seen).toEqual([0, 1]);
-      });
-
-      it('should not subscribe when the immediate call throws', async () => {
-        const store = createStore(reducer, { count: 0 });
-        const listener = vi.fn(() => {
-          throw new Error('render failed');
-        });
-        expect(() => store.select((state) => state.count, listener, { immediate: true })).toThrow('render failed');
-
-        store.dispatch({ type: 'INCREMENT' });
-        await Promise.resolve();
-        expect(listener).toHaveBeenCalledOnce();
-      });
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+      expect(listener).toHaveBeenCalledOnce();
     });
   });
 });

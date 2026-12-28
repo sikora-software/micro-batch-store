@@ -53,20 +53,17 @@ describe('createSelector types', () => {
 
     store.select(selectSummary, (value, previousValue) => {
       expectTypeOf(value).toEqualTypeOf<{ count: number; label: string }>();
-      expectTypeOf(previousValue).toEqualTypeOf<{ count: number; label: string }>();
+      expectTypeOf(previousValue).toEqualTypeOf<{ count: number; label: string } | undefined>();
     });
   });
 
-  it('adds undefined to the previous value only for an immediate selection', () => {
+  it('allows an undefined previous value in select but not in selectChanges', () => {
     const store = createStore((state: State) => state, { count: 0, label: '', items: [] });
 
-    store.select(selectCount, (_value, previous) => expectTypeOf(previous).toEqualTypeOf<number | undefined>(), {
-      immediate: true,
-    });
-    store.select(selectCount, (_value, previous) => expectTypeOf(previous).toEqualTypeOf<number>(), {
-      immediate: false,
-    });
-    // @ts-expect-error an immediate listener must accept an undefined previous value
-    store.select(selectCount, (_value: number, _previous: number) => undefined, { immediate: true });
+    store.select(selectCount, (_value, previous) => expectTypeOf(previous).toEqualTypeOf<number | undefined>());
+    store.selectChanges(selectCount, (_value, previous) => expectTypeOf(previous).toEqualTypeOf<number>());
+    store.selectChanges(selectCount, (_value: number, _previous: number) => undefined);
+    // @ts-expect-error a select listener must accept an undefined previous value
+    store.select(selectCount, (_value: number, _previous: number) => undefined);
   });
 });

@@ -69,7 +69,7 @@ store.select(selectSwatch, (color) => {
 for (let hue = 0; hue < 360; hue++) store.dispatch(actions.setHue({ hue }));
 
 console.log(store.getState().hue); // 359
-// The listener runs once, in a microtask, with the final color.
+// The listener ran once on select() with the initial color, and runs once more, in a microtask, with the final one.
 ```
 
 The rest of this page breaks that example down: the [basic store](#the-basic-store) works on its own, and the [helpers](#helpers-optional) are optional sugar on top.
@@ -118,7 +118,7 @@ If an effect dispatches another action, the store queues it until all middleware
 
 ## Selecting state
 
-Use `select()` to observe a value from state. The selector runs once when you subscribe and once per committed batch. Each subscription remembers its last value, and the listener runs only when the new one differs by `Object.is`.
+Use `select()` to observe a value from state. The listener is called right away with the current value, then after every committed batch in which the value changed, so the first render and later updates share one function. The selector runs once when you subscribe and once per batch; each subscription remembers its last value and compares with `Object.is`.
 
 ```ts
 const unsubscribe = store.select(
@@ -131,10 +131,15 @@ const unsubscribe = store.select(
 unsubscribe();
 ```
 
-Pass `{ immediate: true }` to also call the listener right away with the current value, so the first render and later updates share one function. `previousValue` is `undefined` on that first call.
+`previousValue` is `undefined` on the first call. Use `selectChanges()` to skip that call and only hear about changes:
 
 ```ts
-store.select((state) => state.count, renderCount, { immediate: true });
+store.selectChanges(
+  (state) => state.count,
+  (count, previousCount) => {
+    console.log(`${previousCount} -> ${count}`);
+  },
+);
 ```
 
 ### Memoized selectors
@@ -251,14 +256,15 @@ expect(listener).toHaveBeenCalledOnce();
 - `getState()` returns the current state.
 - `dispatch(action)` runs the reducer and action handlers synchronously, then schedules subscriber notification.
 - `subscribe(listener)` listens for committed state batches and returns an unsubscribe function.
-- `select(selector, listener, options?)` listens for changes to a selected value and returns an unsubscribe function. `{ immediate: true }` also calls the listener right away.
+- `select(selector, listener)` calls the listener with a selected value now and whenever it changes, and returns an unsubscribe function.
+- `selectChanges(selector, listener)` calls the listener only when the selected value changes, and returns an unsubscribe function.
 - `addMiddleware(middleware)` registers synchronous per-action middleware and returns a removal function.
 - `addEffect(effect)` registers a per-action effect and returns a removal function.
 - `createSelector(inputs, result)` creates a memoized derived-state selector.
 - `version` is the installed package version.
 - `createAction`, `props`, `ActionOf` and `createPropSelector` come from `micro-batch-store/helpers`; `flush` comes from `micro-batch-store/test`.
 
-All types are exported: `Reducer`, `Store`, `Listener`, `Middleware`, `Effect`, `EffectContext`, `Selector`, `SelectOptions` and `SelectionListener`.
+All types are exported: `Reducer`, `Store`, `Listener`, `Middleware`, `Effect`, `EffectContext`, `Selector` and `SelectionListener`.
 
 ---
 
