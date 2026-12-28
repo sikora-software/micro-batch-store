@@ -89,7 +89,7 @@ describe('createSelector', () => {
     const store = createStore(reducer, { n: 0, other: 0 });
     const listener = vi.fn();
     const selectDoubled = createSelector([(s: { n: number }) => s.n], (n) => ({ doubled: n * 2 }));
-    store.select(selectDoubled, listener);
+    store.selectChanges(selectDoubled, listener);
 
     store.dispatch('OTHER');
     await Promise.resolve();

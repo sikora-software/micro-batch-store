@@ -1,4 +1,4 @@
-import type { Effect, Listener, Middleware, Reducer, SelectionListener, SelectOptions, Selector, Store } from './types';
+import type { Effect, Listener, Middleware, Reducer, SelectionListener, Selector, Store } from './types';
 
 export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Store<S, A> => {
   let currentState = initialState;
@@ -76,22 +76,21 @@ export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Stor
     return () => listeners.delete(listener);
   };
 
-  const select = <T>(
-    selector: Selector<S, T>,
-    listener: SelectionListener<T, never>,
-    options?: SelectOptions,
-  ): (() => void) => {
-    let current = selector(currentState);
-    if (options?.immediate) listener(current, undefined as never);
-
-    return subscribe((state) => {
-      const value = selector(state);
-      if (Object.is(value, current)) return;
+  const watch = <T>(selector: Selector<S, T>, current: T, listener: SelectionListener<T>): (() => void) =>
+    subscribe((state) => {
       const previousValue = current;
-      current = value;
-      listener(value, previousValue as never);
+      current = selector(state);
+      if (!Object.is(current, previousValue)) listener(current, previousValue);
     });
+
+  const select = <T>(selector: Selector<S, T>, listener: SelectionListener<T, T | undefined>): (() => void) => {
+    const value = selector(currentState);
+    listener(value, undefined);
+    return watch(selector, value, listener);
   };
+
+  const selectChanges = <T>(selector: Selector<S, T>, listener: SelectionListener<T>): (() => void) =>
+    watch(selector, selector(currentState), listener);
 
   const addMiddleware = (middleware: Middleware<S, A>): (() => void) => {
     middlewares.add(middleware);
@@ -103,5 +102,5 @@ export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Stor
     return () => effects.delete(effect);
   };
 
-  return { getState, dispatch, subscribe, select, addMiddleware, addEffect };
+  return { getState, dispatch, subscribe, select, selectChanges, addMiddleware, addEffect };
 };
