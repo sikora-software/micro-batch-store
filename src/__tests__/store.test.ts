@@ -57,17 +57,6 @@ describe('micro-batch-store core', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it('should support middleware and execute it synchronously', () => {
-    const store = createStore(reducer, { count: 0 });
-    const middleware = vi.fn();
-    store.addMiddleware(middleware);
-
-    store.dispatch({ type: 'INCREMENT' });
-
-    expect(middleware).toHaveBeenCalledTimes(1);
-    expect(middleware).toHaveBeenCalledWith({ type: 'INCREMENT' }, { count: 1 }, { count: 0 });
-  });
-
   it('should run effects once per action in dispatch order', () => {
     const store = createStore(reducer, { count: 0 });
     const effect = vi.fn(
@@ -141,6 +130,95 @@ describe('micro-batch-store core', () => {
 
     await Promise.resolve();
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  describe('registration', () => {
+    it('should keep a second registration of the same subscriber when the first is removed', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      const removeFirst = store.subscribe(listener);
+      store.subscribe(listener);
+
+      removeFirst();
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+
+      expect(listener).toHaveBeenCalledOnce();
+    });
+
+    it('should ignore a repeated removal and leave the other registration in place', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      const removeFirst = store.subscribe(listener);
+      const removeSecond = store.subscribe(listener);
+
+      removeFirst();
+      removeFirst();
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+      expect(listener).toHaveBeenCalledOnce();
+
+      listener.mockClear();
+      removeSecond();
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('should keep a second registration of the same effect when the first is removed', () => {
+      const store = createStore(reducer, { count: 0 });
+      const effect = vi.fn();
+      const removeFirst = store.addEffect(effect);
+      store.addEffect(effect);
+
+      removeFirst();
+      store.dispatch({ type: 'INCREMENT' });
+      expect(effect).toHaveBeenCalledOnce();
+    });
+
+    it('should start a subscriber added during a notification with the next batch', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const added = vi.fn();
+      const remove = store.subscribe(() => {
+        remove();
+        store.subscribe(added);
+      });
+
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+      expect(added).not.toHaveBeenCalled();
+
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+      expect(added.mock.calls).toEqual([[{ count: 2 }, { count: 1 }]]);
+    });
+
+    it('should start an effect added by another effect with the next action', () => {
+      const store = createStore(reducer, { count: 0 });
+      const added = vi.fn();
+      const remove = store.addEffect(() => {
+        remove();
+        store.addEffect((_action, state) => void added(state.count));
+      });
+
+      store.dispatch({ type: 'INCREMENT' });
+      expect(added).not.toHaveBeenCalled();
+
+      store.dispatch({ type: 'INCREMENT' });
+      expect(added.mock.calls).toEqual([[2]]);
+    });
+
+    it('should not call a subscriber removed by an earlier one in the same notification', async () => {
+      const store = createStore(reducer, { count: 0 });
+      const listener = vi.fn();
+      let remove = (): void => undefined;
+      store.subscribe(() => remove());
+      remove = store.subscribe(listener);
+
+      store.dispatch({ type: 'INCREMENT' });
+      await Promise.resolve();
+      expect(listener).not.toHaveBeenCalled();
+    });
   });
 
   describe('notification batching', () => {
@@ -234,42 +312,7 @@ describe('micro-batch-store core', () => {
     });
   });
 
-  describe('middleware and effects', () => {
-    it('should run middleware before effects, both seeing the reduced state', () => {
-      const store = createStore(reducer, { count: 0 });
-      const order: string[] = [];
-      store.addEffect((_action, state) => order.push(`effect:${state.count}`));
-      store.addMiddleware((_action, state) => order.push(`middleware:${state.count}`));
-
-      store.dispatch({ type: 'INCREMENT' });
-
-      expect(order).toEqual(['middleware:1', 'effect:1']);
-    });
-
-    it('should stop running middleware once it is removed', () => {
-      const store = createStore(reducer, { count: 0 });
-      const middleware = vi.fn();
-      const remove = store.addMiddleware(middleware);
-
-      store.dispatch({ type: 'INCREMENT' });
-      remove();
-      store.dispatch({ type: 'INCREMENT' });
-
-      expect(middleware).toHaveBeenCalledOnce();
-    });
-
-    it('should let middleware remove itself while running without skipping the others', () => {
-      const store = createStore(reducer, { count: 0 });
-      const other = vi.fn();
-      const remove = store.addMiddleware(() => remove());
-      store.addMiddleware(other);
-
-      store.dispatch({ type: 'INCREMENT' });
-      store.dispatch({ type: 'INCREMENT' });
-
-      expect(other).toHaveBeenCalledTimes(2);
-    });
-
+  describe('effects', () => {
     it('should stop running an effect once it is removed', () => {
       const store = createStore(reducer, { count: 0 });
       const effect = vi.fn();
@@ -302,7 +345,7 @@ describe('micro-batch-store core', () => {
           dispatch({ type: 'SET', value: 20 });
         }
       });
-      store.addMiddleware((_action, state) => seen.push(state.count));
+      store.addEffect((_action, state) => seen.push(state.count));
 
       store.dispatch({ type: 'INCREMENT' });
 
@@ -326,36 +369,28 @@ describe('micro-batch-store core', () => {
       expect(store.getState().count).toBe(1);
     });
 
-    it('should keep and announce the reduced state when middleware throws', async () => {
-      const store = createStore(reducer, { count: 0 });
-      const listener = vi.fn();
-      store.addMiddleware(() => {
-        throw new Error('middleware failed');
-      });
-      store.subscribe(listener);
-
-      expect(() => store.dispatch({ type: 'SET', value: 5 })).toThrow('middleware failed');
-      await Promise.resolve();
-
-      expect(store.getState().count).toBe(5);
-      expect(listener).toHaveBeenCalledWith({ count: 5 }, { count: 0 });
-    });
-
-    it('should drop queued actions when an effect throws', () => {
-      const store = createStore(reducer, { count: 0 });
-      store.addEffect((action, _state, _previous, { dispatch }) => {
-        if (action.type === 'INCREMENT') {
-          dispatch({ type: 'SET', value: 100 });
-          throw new Error('effect failed');
-        }
+    it('should drop queued actions when a follow-up action makes the reducer throw', () => {
+      const failing: Reducer<State, Action> = (state, action) => {
+        if (action.type === 'SET') throw new Error('boom');
+        return reducer(state, action);
+      };
+      const store = createStore(failing, { count: 0 });
+      const remove = store.addEffect((action, _state, _previous, { dispatch }) => {
+        if (action.type !== 'INCREMENT') return;
+        dispatch({ type: 'SET', value: 1 });
+        dispatch({ type: 'DECREMENT' });
       });
 
-      expect(() => store.dispatch({ type: 'INCREMENT' })).toThrow('effect failed');
+      expect(() => store.dispatch({ type: 'INCREMENT' })).toThrow('boom');
       expect(store.getState().count).toBe(1);
+
+      remove();
+      store.dispatch({ type: 'INCREMENT' });
+      expect(store.getState().count).toBe(2);
     });
   });
 
-  describe('listener errors', () => {
+  describe('effect and listener errors', () => {
     afterEach(() => {
       vi.unstubAllGlobals();
     });
@@ -365,6 +400,29 @@ describe('micro-batch-store core', () => {
       vi.stubGlobal('queueMicrotask', (task: () => void) => tasks.push(task));
       return tasks;
     };
+
+    it('should run the other effects and follow-up actions when an effect throws', () => {
+      const tasks = captureMicrotasks();
+      const store = createStore(reducer, { count: 0 });
+      const after = vi.fn();
+      const listener = vi.fn();
+      store.addEffect((action, _state, _previous, { dispatch }) => {
+        if (action.type !== 'INCREMENT') return;
+        dispatch({ type: 'SET', value: 100 });
+        throw new Error('effect failed');
+      });
+      store.addEffect((action) => void after(action.type));
+      store.subscribe(listener);
+
+      expect(() => store.dispatch({ type: 'INCREMENT' })).not.toThrow();
+      expect(store.getState().count).toBe(100);
+      expect(after.mock.calls).toEqual([['INCREMENT'], ['SET']]);
+
+      tasks[0]?.();
+      expect(listener.mock.calls).toEqual([[{ count: 100 }, { count: 0 }]]);
+      expect(tasks).toHaveLength(2);
+      expect(() => tasks[1]?.()).toThrow('effect failed');
+    });
 
     it('should call every listener even when an earlier one throws', () => {
       const tasks = captureMicrotasks();

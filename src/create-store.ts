@@ -1,10 +1,30 @@
-import type { Effect, Listener, Middleware, Reducer, SelectionListener, Selector, Store } from './types';
+import type { Effect, Listener, Reducer, SelectionListener, Selector, Store } from './types';
+
+type Handler<TArgs extends unknown[]> = (...args: TArgs) => void;
+
+const register = <TArgs extends unknown[]>(handlers: Set<Handler<TArgs>>, handler: Handler<TArgs>): (() => void) => {
+  const entry: Handler<TArgs> = (...args) => handler(...args);
+  handlers.add(entry);
+  return () => void handlers.delete(entry);
+};
+
+const notify = <TArgs extends unknown[]>(handlers: Set<Handler<TArgs>>, ...args: TArgs): void => {
+  for (const handler of [...handlers]) {
+    if (!handlers.has(handler)) continue;
+    try {
+      handler(...args);
+    } catch (error) {
+      queueMicrotask(() => {
+        throw error;
+      });
+    }
+  }
+};
 
 export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Store<S, A> => {
   let currentState = initialState;
 
   const listeners = new Set<Listener<S>>();
-  const middlewares = new Set<Middleware<S, A>>();
   const effects = new Set<Effect<S, A>>();
 
   let batchPrevState = initialState;
@@ -24,15 +44,7 @@ export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Stor
 
     if (previousState === state) return;
 
-    listeners.forEach((listener) => {
-      try {
-        listener(state, previousState);
-      } catch (error) {
-        queueMicrotask(() => {
-          throw error;
-        });
-      }
-    });
+    notify(listeners, state, previousState);
   };
 
   const scheduleNotify = (): void => {
@@ -59,22 +71,15 @@ export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Stor
         currentState = reducer(currentState, queuedAction);
         scheduleNotify();
 
-        middlewares.forEach((middleware) => middleware(queuedAction, currentState, previousState));
-        effects.forEach((effect) => effect(queuedAction, currentState, previousState, { dispatch, getState }));
+        notify(effects, queuedAction, currentState, previousState, { dispatch, getState });
       }
-    } catch (error) {
-      actionQueue.length = 0;
-      throw error;
     } finally {
       actionQueue.length = 0;
       isDispatching = false;
     }
   };
 
-  const subscribe = (listener: Listener<S>): (() => void) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  };
+  const subscribe = (listener: Listener<S>): (() => void) => register(listeners, listener);
 
   const watch = <T>(selector: Selector<S, T>, current: T, listener: SelectionListener<T>): (() => void) =>
     subscribe((state) => {
@@ -92,15 +97,7 @@ export const createStore = <S, A>(reducer: Reducer<S, A>, initialState: S): Stor
   const selectChanges = <T>(selector: Selector<S, T>, listener: SelectionListener<T>): (() => void) =>
     watch(selector, selector(currentState), listener);
 
-  const addMiddleware = (middleware: Middleware<S, A>): (() => void) => {
-    middlewares.add(middleware);
-    return () => middlewares.delete(middleware);
-  };
+  const addEffect = (effect: Effect<S, A>): (() => void) => register(effects, effect);
 
-  const addEffect = (effect: Effect<S, A>): (() => void) => {
-    effects.add(effect);
-    return () => effects.delete(effect);
-  };
-
-  return { getState, dispatch, subscribe, select, selectChanges, addMiddleware, addEffect };
+  return { getState, dispatch, subscribe, select, selectChanges, addEffect };
 };
