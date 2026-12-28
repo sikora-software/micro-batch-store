@@ -856,10 +856,13 @@
             if (state !== previous) listeners.forEach((listener) => listener(state, previous));
           },
           select(selector, listener) {
-            const onChange = (next, previous) => {
+            let current = selector(state);
+            const onChange = (next) => {
               const value = selector(next);
-              const previousValue = selector(previous);
-              if (!Object.is(value, previousValue)) listener(value, previousValue);
+              if (Object.is(value, current)) return;
+              const previousValue = current;
+              current = value;
+              listener(value, previousValue);
             };
             listeners.add(onChange);
             return () => listeners.delete(onChange);
