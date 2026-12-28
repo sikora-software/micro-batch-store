@@ -7,6 +7,6 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "micro-batch-store": "^0.8.0"
+    "micro-batch-store": "^0.9.0"
   }
 }
