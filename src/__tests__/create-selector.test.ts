@@ -83,6 +83,52 @@ describe('createSelector', () => {
     expect(resultFunction).toHaveBeenCalledTimes(2);
   });
 
+  it('does not read the inputs again for the same state object', () => {
+    const selectA = vi.fn((s: { a: number }) => s.a);
+    const select = createSelector([selectA], (a) => ({ a }));
+    const first = { a: 1 };
+    const second = { a: 1 };
+
+    const result = select(first);
+    expect(select(first)).toBe(result);
+    expect(selectA).toHaveBeenCalledTimes(1);
+
+    expect(select(second)).toBe(result);
+    expect(select(second)).toBe(result);
+    expect(selectA).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the state once per selector when selectors share inputs', () => {
+    const readCount = vi.fn((s: { count: number }) => s.count);
+    let select = createSelector([readCount], (count) => count);
+    for (let level = 0; level < 15; level++) {
+      const shared = select;
+      const selectNext = createSelector([shared], (value) => value + 1);
+      const selectPrevious = createSelector([shared], (value) => value - 1);
+      select = createSelector([selectNext, selectPrevious], (next, previous) => (next + previous) / 2);
+    }
+
+    expect(select({ count: 7 })).toBe(7);
+    expect(readCount).toHaveBeenCalledOnce();
+  });
+
+  it('retries the same state object after the result function throws', () => {
+    let shouldThrow = false;
+    const select = createSelector([(s: { a: number }) => s.a], (a) => {
+      if (shouldThrow) throw new Error('boom');
+      return a;
+    });
+    const next = { a: 2 };
+
+    expect(select({ a: 1 })).toBe(1);
+    shouldThrow = true;
+    expect(() => select(next)).toThrow('boom');
+    expect(() => select(next)).toThrow('boom');
+
+    shouldThrow = false;
+    expect(select(next)).toBe(2);
+  });
+
   it('works with store.select and notifies only when the derived value changes', async () => {
     const reducer: Reducer<{ n: number; other: number }, 'N' | 'OTHER'> = (state, action) =>
       action === 'N' ? { ...state, n: state.n + 1 } : { ...state, other: state.other + 1 };

@@ -1,5 +1,4 @@
 export type Listener<S> = (state: S, prevState: S) => void;
-export type Middleware<S, A> = (action: A, state: S, prevState: S) => void;
 export type EffectContext<S, A> = {
   dispatch: (action: A) => void;
   getState: () => S;
@@ -15,6 +14,5 @@ export type Store<S, A> = {
   subscribe: (listener: Listener<S>) => () => void;
   select: <T>(selector: Selector<S, T>, listener: SelectionListener<T, T | undefined>) => () => void;
   selectChanges: <T>(selector: Selector<S, T>, listener: SelectionListener<T>) => () => void;
-  addMiddleware: (middleware: Middleware<S, A>) => () => void;
   addEffect: (effect: Effect<S, A>) => () => void;
 };

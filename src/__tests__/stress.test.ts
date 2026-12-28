@@ -73,7 +73,7 @@ describe('stress', () => {
   it('fans out 1k effect-dispatched actions from one action in order', () => {
     const store = createStore(reducer, { count: 0 });
     const seen: number[] = [];
-    store.addMiddleware((action, state) => {
+    store.addEffect((action, state) => {
       if (action.type === 'SET') seen.push(state.count);
     });
     store.addEffect((action, _state, _previous, { dispatch }) => {
@@ -128,10 +128,10 @@ describe('stress', () => {
     expect(resultFunction).toHaveBeenCalledOnce();
   });
 
-  it('stays fast: 100k dispatches with a subscriber, middleware and effect finish well under a second', async () => {
+  it('stays fast: 100k dispatches with a subscriber and two effects finish well under a second', async () => {
     const store = createStore(reducer, { count: 0 });
     store.subscribe(() => undefined);
-    store.addMiddleware(() => undefined);
+    store.addEffect(() => undefined);
     store.addEffect(() => undefined);
 
     const start = performance.now();

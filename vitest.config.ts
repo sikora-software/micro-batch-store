@@ -5,7 +5,4 @@ export default defineConfig({
     environment: 'node',
     include: ['src/__tests__/**/*.test.ts'],
   },
-  define: {
-    PACKAGE_VERSION: JSON.stringify('0.0.1-test'),
-  },
 });

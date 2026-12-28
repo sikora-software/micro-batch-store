@@ -11,7 +11,7 @@ Used in production by [uicolor.dev](https://uicolor.dev), a UI color tool.
 
 ## Why
 
-Many simple stores notify every subscriber on every dispatch. When a burst of actions arrives in the same tick, such as a drag, a stream of events or a bulk import, each subscriber and selector runs once per action.
+Many simple stores notify every subscriber on every dispatch. When one task dispatches a burst of actions, such as a bulk import, a loop over a batch of messages or an effect with follow-up actions, each subscriber and selector runs once per action.
 
 micro-batch-store reduces state synchronously, so `getState()` is always current, and notifies subscribers once per microtask with the final state. Selections run once per batch and call their listener only when the selected value changed.
 
@@ -110,11 +110,17 @@ console.log(store.getState().count); // 11; state updates synchronously
 
 ## Dispatch and notification timing
 
-Each dispatched action is reduced synchronously. Middleware then runs, followed by effects; handlers run in registration order within each group. Effects observe actions in dispatch order. `getState()` returns the state after the current action has been reduced.
+Each dispatched action is reduced synchronously, then effects run in registration order. Effects observe actions in dispatch order. `getState()` returns the state after the current action has been reduced.
 
 Subscribers and selections are notified in a queued microtask. Synchronous dispatches before that microtask are treated as one state batch. Subscribers are skipped if the final state is the same object as the state at the start of the batch; selectors notify only when their selected values differ by `Object.is`.
 
-If an effect dispatches another action, the store queues it until all middleware and effects for the current action have finished. Queued actions are reduced in order before the outermost `dispatch()` returns. This avoids recursive effect execution while preserving action order.
+Separate browser events, such as the `pointermove` events of a drag, are separate tasks, so each one gets its own notification. To do the work at most once per frame, collect them with `requestAnimationFrame` before dispatching.
+
+A listener that dispatches starts a new batch, which is delivered in the next microtask. A listener that dispatches on every notification never ends and freezes the page: guard it with a condition on the state.
+
+A subscriber added during a notification starts with the next batch, and an effect added by another effect starts with the next action. Registering the same function twice creates two independent registrations.
+
+If an effect dispatches another action, the store queues it until all effects for the current action have finished. Queued actions are reduced in order before the outermost `dispatch()` returns. This avoids recursive effect execution while preserving action order.
 
 ## Selecting state
 
@@ -155,23 +161,11 @@ const selectStep = (state: State) => state.step;
 const selectProgress = createSelector([selectCount, selectStep], (count, step) => ({ count, steps: count / step }));
 ```
 
-Each selector instance keeps a one-entry cache. Any number of `select()` subscriptions can share it: the result is computed once per change and they all receive the same object. Keep input selectors focused on reading stable state values, and put the derived calculation in the result function. The returned selector accepts any state that satisfies all of its input selectors.
-
-## Middleware
-
-Middleware runs synchronously after the reducer and before effects, once per dispatched action. Use it for cross-cutting action handling that does not need to dispatch a follow-up action.
-
-```ts
-const removeMiddleware = store.addMiddleware((action, state, previousState) => {
-  console.log(action.type, previousState, '->', state);
-});
-
-removeMiddleware();
-```
+Each selector instance keeps a one-entry cache. Any number of `select()` subscriptions can share it: the result is computed once per change and they all receive the same object. Calling a selector again with the same state object returns the cached result without running its input selectors, so selectors can build on each other cheaply. Keep input selectors focused on reading stable state values, and put the derived calculation in the result function. The returned selector accepts any state that satisfies all of its input selectors.
 
 ## Effects
 
-Effects run synchronously after the reducer, once per dispatched action. They receive that action, the resulting state, the previous state, and a context with `dispatch()` and `getState()`. Use them for action-driven workflows and follow-up actions.
+Effects run synchronously after the reducer, once per dispatched action. They receive that action, the resulting state, the previous state, and a context with `dispatch()` and `getState()`. Use them for action-driven workflows, follow-up actions, and cross-cutting work such as logging or persistence.
 
 ```ts
 const removeEffect = store.addEffect((action, _state, _previousState, { dispatch }) => {
@@ -183,14 +177,15 @@ const removeEffect = store.addEffect((action, _state, _previousState, { dispatch
 removeEffect();
 ```
 
-The follow-up action is processed after the current action's middleware and effects finish. Subscribers then receive the resulting state once in their scheduled microtask. Use memoized selectors for derived state instead of dispatching duplicate derived data into the store.
+The follow-up action is processed after the current action's effects finish. Subscribers then receive the resulting state once in their scheduled microtask. Use memoized selectors for derived state instead of dispatching duplicate derived data into the store.
 
 An effect can also keep `dispatch()` and call it later, for example after a request finishes. An effect that dispatches on every action it receives, including its own, never ends: guard follow-up dispatches with a condition on the action or the state.
 
 ## Errors
 
-- If a reducer, middleware or effect throws, `dispatch()` rethrows the error. A throwing reducer leaves the state as it was, actions that were already reduced stay applied, queued follow-up actions are discarded, and the store stays usable.
-- A subscriber or selection listener that throws does not stop the others. Each error is rethrown in its own microtask, so it reaches the global error handler like any uncaught exception without affecting the store.
+- If the reducer throws, `dispatch()` rethrows the error. The state stays as it was, actions that were already reduced stay applied, queued follow-up actions are discarded, and the store stays usable.
+- An effect, subscriber or selection listener that throws does not stop the others, or the follow-up actions already queued. Each error is rethrown in its own microtask, so it reaches the global error handler like any uncaught exception without affecting the store.
+- The first call of a `select()` listener is part of `select()` itself: if it throws, `select()` throws and nothing is subscribed.
 
 ## Helpers (optional)
 
@@ -258,13 +253,11 @@ expect(listener).toHaveBeenCalledOnce();
 - `subscribe(listener)` listens for committed state batches and returns an unsubscribe function.
 - `select(selector, listener)` calls the listener with a selected value now and whenever it changes, and returns an unsubscribe function.
 - `selectChanges(selector, listener)` calls the listener only when the selected value changes, and returns an unsubscribe function.
-- `addMiddleware(middleware)` registers synchronous per-action middleware and returns a removal function.
 - `addEffect(effect)` registers a per-action effect and returns a removal function.
 - `createSelector(inputs, result)` creates a memoized derived-state selector.
-- `version` is the installed package version.
 - `createAction`, `props`, `ActionOf` and `createPropSelector` come from `micro-batch-store/helpers`; `flush` comes from `micro-batch-store/test`.
 
-All types are exported: `Reducer`, `Store`, `Listener`, `Middleware`, `Effect`, `EffectContext`, `Selector` and `SelectionListener`.
+All types are exported: `Reducer`, `Store`, `Listener`, `Effect`, `EffectContext`, `Selector` and `SelectionListener`.
 
 ---
 

@@ -17,18 +17,21 @@ export const createSelector = <const TSelectors extends readonly InputSelector[]
 ): Selector<SelectorState<TSelectors>, TResult> => {
   let previousInputs: readonly unknown[] | null = null;
   let previousResult!: TResult;
+  let previousState: unknown;
 
   return (state: SelectorState<TSelectors>): TResult => {
+    if (previousInputs && Object.is(state, previousState)) return previousResult;
+
     const inputs = inputSelectors.map((selector) => selector(state as never));
     const hasSameInputs =
       inputs.length === previousInputs?.length &&
       inputs.every((input, index) => Object.is(input, previousInputs?.[index]));
 
-    if (hasSameInputs) return previousResult;
-
-    const result = resultFunction(...(inputs as SelectorValues<TSelectors>));
-    previousInputs = inputs;
-    previousResult = result;
-    return result;
+    if (!hasSameInputs) {
+      previousResult = resultFunction(...(inputs as SelectorValues<TSelectors>));
+      previousInputs = inputs;
+    }
+    previousState = state;
+    return previousResult;
   };
 };
