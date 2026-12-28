@@ -857,6 +857,7 @@
           },
           select(selector, listener) {
             let current = selector(state);
+            listener(current, undefined);
             const onChange = (next) => {
               const value = selector(next);
               if (Object.is(value, current)) return;
@@ -915,7 +916,6 @@
             counters.selectors++;
             return state.rows[row][col];
           };
-          cell.style.backgroundColor = hueColor(hue(store.getState()));
           return store.select(hue, (value) => {
             counters.writes++;
             cell.style.backgroundColor = hueColor(value);
